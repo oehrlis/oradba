@@ -351,14 +351,33 @@ teardown() {
 }
 
 @test "oradba_rman.sh accepts --parallel gnu" {
-    # Skip in CI due to intermittent timing issues with multiple SIDs
-    # Individual test passes, code is correct (graceful fallback), tested manually
-    if [[ -n "${CI}" || -n "${GITHUB_ACTIONS}" ]]; then
-        skip "Skipping in CI environment - intermittent test #639 (code verified manually)"
-    fi
+    # Without GNU parallel installed this takes the background fallback. The
+    # former CI skip ("intermittent") hid a deterministic failure with GNU
+    # parallel present - see the stub test below (v1.2.3).
     run "$RMAN_SCRIPT" --sid TEST1,TEST2 --rcv "$MOCK_RCV" --parallel gnu --dry-run
     [[ "$status" -eq 0 ]]
-    # May skip if GNU parallel not available, but should not error
+}
+
+@test "oradba_rman.sh --parallel gnu: jobs in new shells find their helper functions" {
+    # Minimal stand-in for GNU parallel: like the real one it runs the command
+    # once per input line in a NEW shell, which only sees exported functions.
+    # Before v1.2.3 every job failed with "oradba_log: command not found".
+    local stub_dir="${TEST_TEMP_DIR}/parallel_stub"
+    mkdir -p "${stub_dir}"
+    cat > "${stub_dir}/parallel" << 'STUB'
+#!/usr/bin/env bash
+[[ "$1" == "--will-cite" ]] && shift
+cmd="$1"
+while IFS= read -r arg; do
+    "${PARALLEL_SHELL:-sh}" -c "${cmd//\{\}/${arg}}" || exit 1
+done
+STUB
+    chmod +x "${stub_dir}/parallel"
+    PATH="${stub_dir}:${PATH}" run "$RMAN_SCRIPT" --sid TEST1,TEST2 --rcv "$MOCK_RCV" --parallel gnu --dry-run
+    [[ "$status" -eq 0 ]]
+    [[ "$output" =~ "Using GNU parallel for execution" ]]
+    [[ ! "$output" =~ "command not found" ]]
+    [[ "$output" =~ Successful:[[:space:]]+2 ]]
 }
 
 @test "oradba_rman.sh with multiple SIDs in dry-run shows all SIDs" {

@@ -554,7 +554,7 @@ load_extension() {
     fi
 
     # Normalize booleans to lowercase (printf -v sets var directly, no subshells)
-    _ext_bool_lower() { case "$2" in TRUE | True | YES | Yes) printf -v "$1" 'true' ;; FALSE | False | NO | No) printf -v "$1" 'false' ;; *) printf -v "$1" '%s' "$2" ;; esac }
+    _ext_bool_lower() { case "$2" in TRUE | True | YES | Yes) printf -v "$1" 'true' ;; FALSE | False | NO | No) printf -v "$1" 'false' ;; *) printf -v "$1" '%s' "$2" ;; esac; }
     _ext_bool_lower provides_bin "${provides_bin}"
     _ext_bool_lower provides_sql "${provides_sql}"
     _ext_bool_lower provides_rcv "${provides_rcv}"

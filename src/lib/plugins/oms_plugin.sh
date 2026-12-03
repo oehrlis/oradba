@@ -43,10 +43,10 @@ plugin_detect_installation() {
 # ------------------------------------------------------------------------------
 plugin_validate_home() {
     local home_path="$1"
-    
+
     [[ ! -d "${home_path}" ]] && return 1
     [[ -f "${home_path}/sysman/lib/emoms.jar" ]] && return 0
-    
+
     return 1
 }
 
@@ -220,6 +220,6 @@ plugin_get_version() {
 # ------------------------------------------------------------------------------
 # Plugin loaded
 # ------------------------------------------------------------------------------
-if declare -f oradba_log >/dev/null 2>&1; then
+if declare -f oradba_log > /dev/null 2>&1; then
     oradba_log DEBUG "OMS plugin loaded (stub v${plugin_version})"
 fi

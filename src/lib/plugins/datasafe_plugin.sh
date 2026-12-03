@@ -229,8 +229,8 @@ plugin_check_status() {
     if [[ -n "${port}" ]]; then
         oradba_log TRACE "${FUNCNAME[0]}: port check on :${port}"
         local port_rc
-        _datasafe_port_listening "${port}"
-        port_rc=$?
+        port_rc=0
+        _datasafe_port_listening "${port}" || port_rc=$?
         if [[ "${port_rc}" -eq 0 ]]; then
             oradba_log TRACE "${FUNCNAME[0]}: port ${port} listening - RUNNING"
             return 0
@@ -873,11 +873,11 @@ plugin_stop() {
 
     # Try cmctl shutdown with -c parameter
     local shutdown_output exit_code
+    exit_code=0
     shutdown_output=$(cd "${cman_home}" \
         && ORACLE_HOME="${cman_home}" \
             LD_LIBRARY_PATH="${cman_home}/lib:${LD_LIBRARY_PATH:-}" \
-            timeout "${timeout}" ./bin/cmctl shutdown -c "${instance_name}" 2>&1)
-    exit_code=$?
+            timeout "${timeout}" ./bin/cmctl shutdown -c "${instance_name}" 2>&1) || exit_code=$?
 
     if declare -f oradba_log > /dev/null 2>&1; then
         oradba_log DEBUG "DataSafe plugin_stop: cmctl exit code: ${exit_code}"

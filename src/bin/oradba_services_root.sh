@@ -111,7 +111,6 @@ run_as_oracle() {
     local rc=0
     su - "${ORACLE_USER}" -c "${SERVICES_SCRIPT} ${action} --force" || rc=$?
 
-
     if [[ ${rc} -eq 0 ]]; then
         oradba_log "INFO" "Command completed successfully"
         return 0

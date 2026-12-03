@@ -43,10 +43,10 @@ plugin_detect_installation() {
 # ------------------------------------------------------------------------------
 plugin_validate_home() {
     local home_path="$1"
-    
+
     [[ ! -d "${home_path}" ]] && return 1
     [[ -f "${home_path}/wlserver/server/lib/weblogic.jar" ]] && return 0
-    
+
     return 1
 }
 
@@ -109,7 +109,7 @@ plugin_should_show_listener() {
 # ------------------------------------------------------------------------------
 plugin_discover_instances() {
     local home_path="$1"
-    
+
     # Check common domain location: user_projects/domains
     local domains_dir="${home_path}/../user_projects/domains"
     if [[ -d "${domains_dir}" ]]; then
@@ -120,9 +120,9 @@ plugin_discover_instances() {
             if [[ -d "${domain_dir}/config" ]]; then
                 echo "$domain_name"
             fi
-        done < <(find "${domains_dir}" -maxdepth 1 -mindepth 1 -type d -print0 2>/dev/null)
+        done < <(find "${domains_dir}" -maxdepth 1 -mindepth 1 -type d -print0 2> /dev/null)
     fi
-    
+
     return 0
 }
 
@@ -153,15 +153,15 @@ plugin_build_base_path() {
 plugin_build_env() {
     local home_path="$1"
     local domain_name="${2:-}"
-    
+
     local bin_path
     bin_path=$(plugin_build_bin_path "${home_path}")
-    
+
     local lib_path
     lib_path=$(plugin_build_lib_path "${home_path}")
-    
+
     echo "ORACLE_HOME=${home_path}"
-    
+
     # Set domain-specific variables if domain provided
     if [[ -n "${domain_name}" ]]; then
         echo "WLS_DOMAIN=${domain_name}"
@@ -171,10 +171,10 @@ plugin_build_env() {
             echo "DOMAIN_HOME=${domains_dir}/${domain_name}"
         fi
     fi
-    
+
     [[ -n "${bin_path}" ]] && echo "PATH=${bin_path}"
     [[ -n "${lib_path}" ]] && echo "LD_LIBRARY_PATH=${lib_path}"
-    
+
     return 0
 }
 
@@ -190,40 +190,40 @@ plugin_build_env() {
 # ------------------------------------------------------------------------------
 plugin_get_instance_list() {
     local home_path="$1"
-    
+
     # Check common domain location: user_projects/domains
     local domains_dir="${home_path}/../user_projects/domains"
     if [[ ! -d "${domains_dir}" ]]; then
         # No domains directory found - valid for fresh installations
         return 0
     fi
-    
+
     # Enumerate domain directories
     while IFS= read -r -d '' domain_dir; do
         local domain_name
         domain_name=$(basename "$domain_dir")
-        
+
         # Verify it's a valid domain (has config directory)
         if [[ ! -d "${domain_dir}/config" ]]; then
             continue
         fi
-        
+
         # Status checking is stub - always return stopped for now
         # Full implementation would check for AdminServer and managed server processes
         local status="stopped"
-        
+
         # Build metadata
         local metadata="path=${domain_dir}"
-        
+
         # Check if config.xml exists for additional validation
         if [[ -f "${domain_dir}/config/config.xml" ]]; then
             metadata="${metadata},has_config=true"
         fi
-        
+
         # Output in required format: domain_name|status|additional_metadata
         echo "${domain_name}|${status}|${metadata}"
-    done < <(find "${domains_dir}" -maxdepth 1 -mindepth 1 -type d -print0 2>/dev/null)
-    
+    done < <(find "${domains_dir}" -maxdepth 1 -mindepth 1 -type d -print0 2> /dev/null)
+
     return 0
 }
 
@@ -295,6 +295,6 @@ plugin_get_version() {
 # ------------------------------------------------------------------------------
 # Plugin loaded
 # ------------------------------------------------------------------------------
-if declare -f oradba_log >/dev/null 2>&1; then
+if declare -f oradba_log > /dev/null 2>&1; then
     oradba_log DEBUG "WebLogic plugin loaded (stub v${plugin_version})"
 fi

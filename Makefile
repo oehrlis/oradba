@@ -42,29 +42,9 @@ SHFMT 			:= $(shell command -v shfmt 2>/dev/null)
 
 # Files the CI formatting gate enforces. Kept here rather than in ci.yml so that
 # `make format-check-scope` and the workflow cannot drift apart - the workflow
-# calls this target. Expand until all of src/ is covered.
-SHFMT_SCOPE := \
-	src/bin/oradba_dsctl.sh \
-	src/bin/oradba_dbctl.sh \
-	src/bin/oradba_lsnrctl.sh \
-	src/bin/oradba_dbca.sh \
-	src/bin/oradba_dbclone.sh \
-	src/bin/oradba_datapatch.sh \
-	src/lib/oradba_db_lifecycle.sh \
-	src/bin/oradba_version.sh \
-	src/bin/oradba_logrotate.sh \
-	src/bin/oradba_sqlnet.sh \
-	src/bin/oradba_homes.sh \
-	src/bin/oradba_extension.sh \
-	src/bin/oradba_install.sh \
-	src/bin/get_seps_pwd.sh \
-	src/bin/oraenv.sh \
-	src/bin/oradba_validate.sh \
-	src/bin/oraup.sh \
-	src/bin/oradba_setup.sh \
-	src/bin/oradba_check.sh \
-	src/lib/oradba_env_changes.sh \
-	src/lib/plugins/plugin_interface.sh
+# calls this target. Since v1.2.3 every script below src/bin, src/lib and
+# scripts/: the hand-maintained list let 25 unformatted files accumulate.
+SHFMT_SCOPE := $(shell find src/bin src/lib scripts -name '*.sh' -type f 2>/dev/null | sort)
 MARKDOWNLINT	:= $(shell command -v markdownlint 2>/dev/null || command -v markdownlint-cli 2>/dev/null)
 BATS 			:= $(shell command -v bats 2>/dev/null)
 GIT 			:= $(shell command -v git 2>/dev/null)

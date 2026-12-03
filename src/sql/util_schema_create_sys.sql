@@ -20,14 +20,15 @@
 --              - NO AUTHENTICATION is suitable for a job-owning utility schema created by
 --                a DBA and not used for end-user logins. Adjust to an auth method you
 --                prefer (IDENTIFIED BY, EXTERNALLY, etc.) if needed.
---  Exit codes: Exits with Oracle SQLCODE on error (WHENEVER SQLERROR).
+--  Exit codes: 0 on success, 1 (FAILURE) on any SQL error - not SQL.SQLCODE: a
+--              shell sees the code modulo 256, so e.g. ORA-01536 would exit 0.
 -- Reference.: 
 -- License...: Apache License Version 2.0, January 2004 as shown
 --             at http://www.apache.org/licenses/
 -- -----------------------------------------------------------------------------
 
 -- Fail fast in automation -----------------------------------------------------
-WHENEVER SQLERROR EXIT SQL.SQLCODE
+WHENEVER SQLERROR EXIT FAILURE
 
 -- SQL*Plus formatting ---------------------------------------------------------
 SET LINESIZE 256 PAGESIZE 1000

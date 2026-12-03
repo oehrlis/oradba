@@ -410,6 +410,7 @@ execute_db_query() {
 
     # Execute query with standard SQL*Plus configuration
     local result
+    local exit_code=0
     result=$(
         sqlplus -s / as sysdba 2>&1 << EOF
 SET PAGESIZE 0 LINESIZE 500 TRIMSPOOL ON TRIMOUT ON
@@ -422,9 +423,7 @@ WHENEVER OSERROR EXIT FAILURE
 ${query}
 EXIT;
 EOF
-    )
-
-    local exit_code=$?
+    ) || exit_code=$?
 
     # Check for SQL*Plus errors
     if [[ $exit_code -ne 0 ]]; then
@@ -787,8 +786,9 @@ validate_directory() {
 
     if [[ ! -d "$dir" ]]; then
         if [[ "$create" == "true" ]]; then
-            mkdir -p "$dir" 2> /dev/null
-            if [[ $? -ne 0 ]]; then
+            local _rc=0
+            mkdir -p "$dir" 2> /dev/null || _rc=$?
+            if [[ ${_rc} -ne 0 ]]; then
                 oradba_log ERROR "Failed to create directory: $dir"
                 return 1
             fi
@@ -1738,6 +1738,7 @@ execute_plugin_function_v2() {
     fi
 
     # Handle no-arg functions vs functions that take oracle_home
+    local exit_code=0
     if [[ "${oracle_home}" == "NOARGS" ]]; then
         # No-arg function (e.g., plugin_get_config_section)
 
@@ -1772,7 +1773,7 @@ execute_plugin_function_v2() {
                 exit 1
             fi
             "${plugin_function}" 2>> "${temp_stderr}"
-        )
+        ) || exit_code=$?
     else
         # Function takes oracle_home as argument
 
@@ -1812,9 +1813,8 @@ execute_plugin_function_v2() {
             else
                 "${plugin_function}" "${oracle_home}" 2>> "${temp_stderr}"
             fi
-        )
+        ) || exit_code=$?
     fi
-    local exit_code=$?
 
     # Read stderr output if available (trap will clean up)
     if [[ -f "${temp_stderr}" ]]; then

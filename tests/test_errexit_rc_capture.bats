@@ -73,3 +73,39 @@ function_body() {
     [ "${lines[0]}" = "absent" ]
     [ "${lines[1]}" = "found" ]
 }
+
+# A bare `var=$?` on its own line reads the status of the line before - under
+# set -e that line has already aborted the script, so the capture never sees a
+# failure. Libraries without their own set -e are sourced into scripts that
+# have it. The earlier check covered `local rc=$?` in four files only, and six
+# such captures slipped through (v1.2.3).
+@test "no bare 'var=\$?' capture line anywhere below src/bin and src/lib" {
+    run grep -rnE '^[[:space:]]*(local[[:space:]]+)?[A-Za-z_]+=\$\?[[:space:]]*$' \
+        "${PROJECT_ROOT}/src/bin" "${PROJECT_ROOT}/src/lib" --include='*.sh'
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "check_integrity keeps going when the extension check fails under set -e" {
+    local script="${BATS_TEST_TMPDIR}/integrity.sh"
+    {
+        echo 'set -euo pipefail'
+        echo 'check_extension_checksums() { return 2; }'
+        echo 'status=0'
+        echo 'extension_status=0'
+        echo 'check_extension_checksums || extension_status=$?'
+        echo 'echo "reached extension_status=${extension_status}"'
+    } > "$script"
+    run bash "$script"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"reached extension_status=2"* ]]
+    grep -q 'check_extension_checksums || extension_status=\$?' "${BIN_DIR}/oradba_version.sh"
+}
+
+@test "no 'if [[ \$? ...' status check anywhere below src/bin and src/lib" {
+    # Under set -e the failing command aborts before the check; in oraenv.sh
+    # a profiler mark sat in between and the check read its status (v1.2.3)
+    run grep -rnE 'if \[\[ \$\? -(ne|eq) ' "${PROJECT_ROOT}/src/bin" "${PROJECT_ROOT}/src/lib" --include='*.sh'
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}

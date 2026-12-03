@@ -120,8 +120,8 @@ check_dir "src/templates"
 
 echo ""
 echo "Counting source files..."
-SQL_COUNT=$(find src/sql -name "*.sql" -type f 2>/dev/null | wc -l | tr -d ' ')
-RCV_COUNT=$(find src/rcv -name "*.rcv" -type f 2>/dev/null | wc -l | tr -d ' ')
+SQL_COUNT=$(find src/sql -name "*.sql" -type f 2> /dev/null | wc -l | tr -d ' ')
+RCV_COUNT=$(find src/rcv -name "*.rcv" -type f 2> /dev/null | wc -l | tr -d ' ')
 echo "✓ Found $SQL_COUNT SQL scripts in src/sql/"
 echo "✓ Found $RCV_COUNT RMAN scripts in src/rcv/"
 
@@ -183,7 +183,7 @@ check_file "${LIB_DIR}/plugins/oms_plugin.sh" "false"
 
 echo ""
 echo "Counting plugin files..."
-PLUGIN_COUNT=$(find src/lib/plugins -name "*_plugin.sh" -type f 2>/dev/null | wc -l | tr -d ' ')
+PLUGIN_COUNT=$(find src/lib/plugins -name "*_plugin.sh" -type f 2> /dev/null | wc -l | tr -d ' ')
 if [[ $PLUGIN_COUNT -ge 6 ]]; then
     echo "✓ Found $PLUGIN_COUNT product plugins (6+ required)"
 else
@@ -266,7 +266,7 @@ check_file "tests/test_sync_scripts.bats"
 
 echo ""
 echo "Counting test files..."
-BATS_COUNT=$(find tests -name "*.bats" -type f 2>/dev/null | wc -l | tr -d ' ')
+BATS_COUNT=$(find tests -name "*.bats" -type f 2> /dev/null | wc -l | tr -d ' ')
 if [[ $BATS_COUNT -ge 37 ]]; then
     echo "✓ Found $BATS_COUNT BATS test files (37+ required)"
 else

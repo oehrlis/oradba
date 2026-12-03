@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# shellcheck disable=SC1091,SC2030,SC2031  # Modifications in BATS @test functions are isolated by design
+# shellcheck disable=SC1091,SC2016,SC2030,SC2031  # BATS @test changes are isolated; SC2016: literal source patterns
 # ------------------------------------------------------------------------------
 # OraDBA - Oracle Database Infrastructure and Security, 5630 Muri, Switzerland
 # ------------------------------------------------------------------------------
@@ -14,6 +14,8 @@
 # License....: Apache License Version 2.0, January 2004 as shown
 #              at http://www.apache.org/licenses/
 # ------------------------------------------------------------------------------
+
+load helpers/function_body
 
 # Setup test environment
 setup() {
@@ -119,7 +121,8 @@ teardown() {
 
 @test "oraenv.sh _oraenv_prompt_sid handles silent mode" {
     # Check that function has logic for non-interactive mode
-    grep -A 70 "^_oraenv_prompt_sid()" "$ORAENV_SCRIPT" | grep -q "ORAENV_INTERACTIVE"
+    function_body "$ORAENV_SCRIPT" _oraenv_prompt_sid | \
+        grep -qF 'if [[ "$ORAENV_INTERACTIVE" != "true" ]]; then'
 }
 
 @test "oraenv.sh loads oradba_db_functions.sh if available" {
@@ -391,9 +394,22 @@ EOF
     # Create truly empty oratab (no entries)
     echo "# Empty" > "${TEST_TEMP_DIR}/empty_oratab"
     
-    # Check that the script has logic to trigger discovery
-    # Look for the pattern in _oraenv_prompt_sid or similar
-    grep -A 20 "discover_running_oracle_instances" "$ORAENV_SCRIPT" | grep -q "ORADBA_AUTO_DISCOVER_INSTANCES"
+    # Both discovery paths must gate the call on the flag and on an empty
+    # oratab, and must actually call discover_running_oracle_instances
+    local body
+
+    # Path 1: entry gathering - discovery only when no entries were found
+    body=$(function_body "$ORAENV_SCRIPT" _oraenv_gather_available_entries)
+    local block
+    block=$(printf '%s\n' "$body" | awk '/^    if \[\[ \$total_entries -eq 0 \]\]; then/,/^    fi$/')
+    grep -q 'ORADBA_AUTO_DISCOVER_INSTANCES:-true}" == "true" .*discover_running_oracle_instances' <<< "$block"
+    grep -q 'discovered_oratab=$(discover_running_oracle_instances' <<< "$block"
+
+    # Path 2: SID lookup - flag check, empty-oratab check, then the call
+    body=$(function_body "$ORAENV_SCRIPT" _oraenv_auto_discover_instances)
+    grep -qF 'if [[ "${ORADBA_AUTO_DISCOVER_INSTANCES:-true}" != "true" ]]; then' <<< "$body"
+    grep -qF 'if [[ "$entry_count" -ne 0 ]]; then' <<< "$body"
+    grep -q 'discovered_oratab=$(discover_running_oracle_instances' <<< "$body"
 }
 
 @test "oraenv.sh auto-discovery respects configuration flag" {
@@ -434,18 +450,24 @@ EOF
 }
 
 @test "oraenv.sh handles discovered instance selection" {
-    skip "Requires running Oracle instance - manual test only"
-    
-    # When auto-discovery finds instances, user should be able to select
-    # This is tested in the prompt_sid function
-    grep -A 50 "_oraenv_prompt_sid" "$ORAENV_SCRIPT" | grep -q "discovered_instances"
+    # When auto-discovery finds instances, user should be able to select them:
+    # _oraenv_prompt_sid takes its menu from _oraenv_gather_available_entries,
+    # which fills the SID list from the discovered oratab entries.
+    # Static check - no running instance needed.
+    function_body "$ORAENV_SCRIPT" _oraenv_prompt_sid | \
+        grep -qF '_oraenv_gather_available_entries "$oratab_file" sids homes'
+    function_body "$ORAENV_SCRIPT" _oraenv_gather_available_entries | \
+        awk '/discovered_oratab=\$\(discover_running_oracle_instances/,/done <<< "\$discovered_oratab"/' | \
+        grep -qF '_sids_ref+=("${sid}")'
 }
 
 @test "oraenv.sh auto-discovery integrated with SID matching" {
-    # Check that discovered instances are included in SID lookup
-    # Look for the integration in _oraenv_set_environment or similar
-    grep -A 100 "discover_running_oracle_instances" "$ORAENV_SCRIPT" | \
-        grep -q "grep.*ORACLE_SID\\|awk.*sid" || true
+    # Check that discovered instances are included in SID lookup: the SID
+    # lookup falls back to _oraenv_auto_discover_instances with the requested
+    # SID, which matches it case-insensitively against the discovered entries
+    grep -qF 'oratab_entry=$(_oraenv_auto_discover_instances "$requested_sid" "$oratab_file")' "$ORAENV_SCRIPT"
+    function_body "$ORAENV_SCRIPT" _oraenv_auto_discover_instances | \
+        grep -qF '"${_first_field,,}" == "${requested_sid,,}"'
 }
 
 @test "oraenv.sh supports ORADBA_AUTO_DISCOVER_ORATAB flag" {
@@ -455,7 +477,9 @@ EOF
 
 @test "oraenv.sh calls auto_discover_oracle_homes when enabled" {
     # Check that auto_discover_oracle_homes is called when flag is true
-    grep -A 5 "ORADBA_AUTO_DISCOVER_ORATAB" "$ORAENV_SCRIPT" | grep -q "auto_discover_oracle_homes"
+    # The call must sit inside the if-block that tests the flag for "true"
+    if_block "$ORAENV_SCRIPT" 'ORADBA_AUTO_DISCOVER_ORATAB:-false}" == "true".*command -v auto_discover_oracle_homes' | \
+        grep -q '^[[:space:]]*auto_discover_oracle_homes "'
 }
 
 @test "oraenv.sh auto-discovers homes before returning error" {

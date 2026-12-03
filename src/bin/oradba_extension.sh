@@ -916,8 +916,8 @@ cmd_create() {
 
         # Capture output: last line is tag_name, others are status messages
         local github_output
-        github_output=$(download_github_release "${template_file}")
-        local download_status=$?
+        local download_status=0
+        github_output=$(download_github_release "${template_file}") || download_status=$?
 
         if [[ ${download_status} -ne 0 ]]; then
             rm -rf "${temp_dir}"

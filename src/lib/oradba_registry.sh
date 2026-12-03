@@ -287,7 +287,7 @@ EOF
             # Name exists, append counter
             local counter=2
             while grep -q "^${home_name}${counter}:" "${homes_path}" 2> /dev/null; do
-    counter=$(( counter + 1 ))
+                counter=$((counter + 1))
             done
             home_name="${home_name}${counter}"
         fi
@@ -295,7 +295,7 @@ EOF
         # Add to oradba_homes.conf
         # Format: NAME:ORACLE_HOME:PRODUCT_TYPE:ORDER:ALIAS_NAME:DESCRIPTION:VERSION
         echo "${home_name}:${home}:${ptype}:10::${home_desc}:AUTO" >> "${homes_path}"
-    homes_added=$(( homes_added + 1 ))
+        homes_added=$((homes_added + 1))
 
         oradba_log DEBUG "Added home: ${home_name} -> ${home} (${ptype})"
     done < "${oratab_path}"
@@ -344,14 +344,14 @@ oradba_registry_validate() {
         # Check for duplicate names
         if [[ -n "${seen_names[${name}]:-}" ]]; then
             oradba_log WARN "Duplicate installation name: ${name}"
-    errors=$(( errors + 1 ))
+            errors=$((errors + 1))
         fi
         seen_names["${name}"]=1
 
         # Check home exists
         if [[ ! -d "${home}" ]]; then
             oradba_log WARN "Installation home not found: ${home} (${name})"
-    errors=$(( errors + 1 ))
+            errors=$((errors + 1))
         fi
 
         # Check product type is valid

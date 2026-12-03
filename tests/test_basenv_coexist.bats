@@ -16,6 +16,8 @@
 
 # shellcheck disable=SC1091,SC2030,SC2031
 
+load helpers/function_body
+
 setup() {
     TEST_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
     PROJECT_ROOT="$(dirname "$TEST_DIR")"
@@ -209,20 +211,26 @@ teardown() {
     # that reference $etc/sqlplus.filter for rlwrap will break.
     local conf="${PROJECT_ROOT}/src/etc/oradba_standard.conf"
     [ -f "$conf" ]
-    # The raw bare export must not exist
-    ! grep -q '^export etc=' "$conf"
-    # The guarded conditional export must exist
-    grep -q 'ORADBA_COEXIST_MODE.*basenv' "$conf"
-    grep -A 3 'ORADBA_COEXIST_MODE.*basenv' "$conf" | grep -q 'export etc='
+    # The raw bare export must not exist ('! grep' alone never fails a bats test)
+    run grep -q '^export etc=' "$conf"
+    [ "$status" -ne 0 ]
+    # The export must sit inside the if-block that runs only when the mode is
+    # NOT basenv (whole block up to its fi, not a fixed line window)
+    local guard
+    guard=$(if_block "$conf" 'ORADBA_COEXIST_MODE.*!= "basenv')
+    grep -q '^[[:space:]]\{1,\}export etc=' <<< "$guard"
 }
 
 @test "oradba_standard.conf guards \$log export in basenv coexistence mode" {
     local conf="${PROJECT_ROOT}/src/etc/oradba_standard.conf"
     [ -f "$conf" ]
-    # The raw bare export must not exist
-    ! grep -q '^export log=' "$conf"
+    # The raw bare export must not exist ('! grep' alone never fails a bats test)
+    run grep -q '^export log=' "$conf"
+    [ "$status" -ne 0 ]
     # log must be inside the same coexist guard block as etc
-    grep -A 4 'ORADBA_COEXIST_MODE.*basenv' "$conf" | grep -q 'export log='
+    local guard
+    guard=$(if_block "$conf" 'ORADBA_COEXIST_MODE.*!= "basenv')
+    grep -q '^[[:space:]]\{1,\}export log=' <<< "$guard"
 }
 
 # EOF

@@ -1092,6 +1092,24 @@ OraDBA uses a comprehensive testing strategy with multiple testing frameworks:
 - **Docker-based Tests**: 68 automated integration tests against real Oracle databases
 - **Smart Test Selection**: Runs only tests affected by changes (~1-3 min)
 
+### Test Boundaries
+
+Three levels, each with a clear place:
+
+| Level | What | Runs | Where |
+| --- | --- | --- | --- |
+| Unit | One script or function, Oracle and network replaced by stubs (fake `ORACLE_HOME` with `sqlplus`/`datapatch`/`rman`, curl mock, GNU parallel stand-in) | `make test`, `make test-full`, CI on every PR | `tests/*.bats` |
+| Integration | Installed OraDBA against a real database | `make test-docker` (26ai Free, about 10 min), release tags | `tests/docker_automated_tests.sh` |
+| Live | A building block against real databases and homes that CI does not have (19c EE, RU changes, clones) | By hand, in throw-away containers with `--init` | Recorded under "Verified" in `doc/releases/v<VERSION>.md` |
+
+Rules for assertions:
+
+- Read a function with `function_body` / `if_block` from `tests/helpers/function_body.bash`, never with
+  a fixed line window (`grep -A <N>`) - a window passes or fails silently when the code grows
+- A check that is skipped in CI states why, and the reason is verified: the former "intermittent"
+  skip of `oradba_rman.sh --parallel gnu` hid a deterministic failure (v1.2.3)
+- Run Linux-only paths (GNU tools, root) in a container before calling them flaky
+
 ### Test Types
 
 #### 1. Plugin Tests (108+ tests)

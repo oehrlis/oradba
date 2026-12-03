@@ -23,7 +23,6 @@ readonly ORADBA_VERSION_METADATA_LOADED=1
 # Version Management Functions
 # ------------------------------------------------------------------------------
 
-
 # ------------------------------------------------------------------------------
 # Function: get_oradba_version
 # Purpose.: Get OraDBA version from VERSION file
@@ -42,7 +41,6 @@ get_oradba_version() {
         echo "unknown"
     fi
 }
-
 
 # ------------------------------------------------------------------------------
 # Function: version_compare
@@ -86,7 +84,6 @@ version_compare() {
     return 0
 }
 
-
 # ------------------------------------------------------------------------------
 # Function: version_meets_requirement
 # Purpose.: Check if current version meets minimum requirement
@@ -101,13 +98,12 @@ version_meets_requirement() {
     local current_version="$1"
     local required_version="$2"
 
-    version_compare "$current_version" "$required_version"
-    local result=$?
+    local result=0
+    version_compare "$current_version" "$required_version" || result=$?
 
     # Returns 0 (equal) or 1 (greater) means requirement is met
     [[ $result -eq 0 || $result -eq 1 ]]
 }
-
 
 # ------------------------------------------------------------------------------
 # Function: get_install_info
@@ -130,7 +126,6 @@ get_install_info() {
         echo "${value}"
     fi
 }
-
 
 # ------------------------------------------------------------------------------
 # Function: set_install_info
@@ -163,7 +158,6 @@ set_install_info() {
         echo "${key}=${value}" > "${install_info}"
     fi
 }
-
 
 # ------------------------------------------------------------------------------
 # Function: init_install_info

@@ -520,8 +520,8 @@ cmd_validate() {
     [[ -n "$validate_sid" ]] && export ORACLE_SID="$validate_sid" || unset ORACLE_SID
 
     if command -v oradba_validate_environment &> /dev/null; then
-        oradba_validate_environment "$level"
-        local result=$?
+        local result=0
+        oradba_validate_environment "$level" || result=$?
         export ORACLE_HOME="$saved_oracle_home"
         [[ -n "$saved_oracle_sid" ]] && export ORACLE_SID="$saved_oracle_sid" || unset ORACLE_SID
         return $result

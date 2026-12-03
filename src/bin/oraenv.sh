@@ -1407,10 +1407,11 @@ _oraenv_unset_old_env() {
 _oraenv_main() {
     _oraenv_profile_start
 
-    _oraenv_parse_args "$@"
+    local _rc=0
+    _oraenv_parse_args "$@" || _rc=$?
     _oraenv_profile_mark "parse_args"
 
-    if [[ $? -ne 0 ]]; then
+    if [[ ${_rc} -ne 0 ]]; then
         return 1
     fi
 
@@ -1431,10 +1432,11 @@ _oraenv_main() {
 
     # Find oratab file
     local oratab_file
-    oratab_file=$(_oraenv_find_oratab)
+    local _rc=0
+    oratab_file=$(_oraenv_find_oratab) || _rc=$?
     _oraenv_profile_mark "find_oratab"
 
-    if [[ $? -ne 0 ]]; then
+    if [[ ${_rc} -ne 0 ]]; then
         oradba_log WARN "No oratab file found - running in no-Oracle mode"
         oradba_log INFO "OraDBA is installed but Oracle Database is not detected"
         oradba_log INFO "After installing Oracle, use: oradba_setup.sh link-oratab"
@@ -1476,8 +1478,8 @@ _oraenv_main() {
     fi
 
     # Set environment
-    _oraenv_set_environment "$REQUESTED_SID" "$oratab_file"
-    local result=$?
+    local result=0
+    _oraenv_set_environment "$REQUESTED_SID" "$oratab_file" || result=$?
     local current_product_type="${ORADBA_CURRENT_HOME_TYPE:-database}"
     _oraenv_profile_mark "set_environment"
 
