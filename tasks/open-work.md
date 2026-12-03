@@ -194,4 +194,6 @@ existing lessons produced **two FAIL**, both live defects:
       with a debug message (the issue's "treat as DEFAULT" would have run conditional exports)
 - [x] #236 closed with the documentation variant (Stefan 2026-12-03); template header in
       oehrlis/oradba_extension PR #2, released with the next template release
-- [x] `claude-review` switched to `code-review@claude-plugins-official`
+- [-] `claude-review` switched to `code-review@claude-plugins-official` - check on the first PR after
+      v1.2.2: on #240 the action skipped itself (workflow differs from the default branch), the green
+      check there proves nothing [P2]

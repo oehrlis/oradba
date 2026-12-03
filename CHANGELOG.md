@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   filename/directory"; the behaviour stays, a test pins it. The extension template header is corrected in
   oehrlis/oradba_extension.
 - `claude-review` workflow: loads `code-review` from `claude-plugins-official` instead of the `anthropics/claude-code`
-  marketplace, which the enterprise plugin policy blocks.
+  marketplace, which the enterprise plugin policy blocks. Proven only by the next pull request: the action skips a
+  review workflow that differs from the default branch.
 
 ## [1.2.1] - 2026-12-03
 
