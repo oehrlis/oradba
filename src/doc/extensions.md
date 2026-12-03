@@ -42,7 +42,7 @@ Each loaded extension also exports a `<NAME>_BASE` variable pointing to its dire
 
 ```bash
 echo $CUSTOMER_BASE    # /opt/oracle/local/customer
-echo $USZ_BASE         # /opt/oracle/local/usz
+echo $MYEXT_BASE         # /opt/oracle/local/myext
 ```
 
 ## Quick Start

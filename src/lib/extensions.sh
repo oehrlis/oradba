@@ -596,7 +596,7 @@ load_extension() {
     local var_name="ORADBA_EXT_${safe_ext_name_upper}_PATH"
     export "${var_name}=${ext_path}"
 
-    # Export <EXTENSION>_BASE variable (e.g., USZ_BASE=/opt/oracle/local/usz)
+    # Export <EXTENSION>_BASE variable (e.g., MYEXT_BASE=/opt/oracle/local/myext)
     local base_var="${safe_ext_name_upper}_BASE"
     export "${base_var}=${ext_path}"
 

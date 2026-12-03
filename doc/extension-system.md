@@ -280,20 +280,20 @@ OraDBA maintains clean, unique PATH and SQLPATH values:
 # First sourcing
 $ source ${ORADBA_BASE}/bin/oraenv.sh ${ORACLE_SID}
 $ echo $PATH | tr ':' '\n' | grep local
-/opt/oracle/local/usz/bin
+/opt/oracle/local/myext/bin
 /opt/oracle/local/oradba/bin
 
 # Re-sourcing doesn't create duplicates
 $ source ${ORADBA_BASE}/bin/oraenv.sh ${ORACLE_SID}
 $ echo $PATH | tr ':' '\n' | grep local
-/opt/oracle/local/usz/bin          # Still only once!
+/opt/oracle/local/myext/bin          # Still only once!
 /opt/oracle/local/oradba/bin       # Still only once!
 
 # Disable extension
-$ echo "enabled: false" >> /opt/oracle/local/usz/.extension
+$ echo "enabled: false" >> /opt/oracle/local/myext/.extension
 $ source ${ORADBA_BASE}/bin/oraenv.sh ${ORACLE_SID}
 $ echo $PATH | tr ':' '\n' | grep local
-/opt/oracle/local/oradba/bin       # usz is gone!
+/opt/oracle/local/oradba/bin       # myext is gone!
 ```
 
 ### Priority Sorting
@@ -766,10 +766,10 @@ See `doc/examples/extensions/` for complete examples:
 | `ORADBA_EXT_<NAME>_ENABLED`  | `ORADBA_EXT_CUSTOMER_ENABLED="false"` | Enable/disable                  |
 | `ORADBA_EXT_<NAME>_PRIORITY` | `ORADBA_EXT_CUSTOMER_PRIORITY="10"`   | Load priority                   |
 | `ORADBA_EXT_<NAME>_PATH`     | Set automatically                     | Extension path (long format)    |
-| `<NAME>_BASE`                | Set automatically                     | Extension path (e.g. USZ_BASE)  |
+| `<NAME>_BASE`                | Set automatically                     | Extension path, e.g. MYEXT_BASE |
 
 **Note**: The `<NAME>_BASE` variable is automatically exported when an extension is loaded.
-For example, loading the `usz` extension creates `$USZ_BASE=/opt/oracle/local/usz`.
+For example, loading the `myext` extension creates `$MYEXT_BASE=/opt/oracle/local/myext`.
 
 ### Functions (lib/extensions.sh)
 

@@ -237,7 +237,7 @@ forensic `gaps[]`. This is the subcommand suitable for monitoring hooks.
 
 `V$RMAN_BACKUP_JOB_DETAILS.INPUT_TYPE` yields values such as `DB FULL`,
 `DB INCR`, `ARCHIVELOG`, `RECVRY AREA`, `DB INCR CUM`, etc. It does NOT
-distinguish incremental level 0 from level 1. USZ uses level-0 as inc0 and
+distinguish incremental level 0 from level 1. Some sites use level-0 as inc0 and
 level-1 as inc1, so both arrive as `DB INCR` and cannot be split by
 `INPUT_TYPE` alone.
 
