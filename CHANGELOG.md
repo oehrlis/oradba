@@ -29,7 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - All 59 shell scripts below `src/bin`, `src/lib` and `scripts/` are formatted with shfmt (25 were not) and the CI
-  format gate covers all of them instead of a hand-maintained list.
+  format gate covers all of them instead of a hand-maintained list. CI and release workflows pin shfmt 3.15.0 and
+  shellcheck 0.11.0, the local versions (3.8.0 formatted two files differently).
 - Tests: 30 fixed-window `grep -A <N>` assertions replaced by `tests/helpers/function_body.bash` (`function_body`,
   `if_block`); several of them could not fail. `doc/development.md` describes the three test levels.
 - `CLAUDE.md`: asset home - text assets in oradba, AutoUpgrade config in odb_autoupgrade, no binary images or

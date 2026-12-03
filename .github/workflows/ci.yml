@@ -83,7 +83,7 @@ jobs:
 
       - name: Install shellcheck
         env:
-          SHELLCHECK_VERSION: "0.10.0"
+          SHELLCHECK_VERSION: "0.11.0"
         run: |
           curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" \
             | tar -xJ
@@ -126,7 +126,7 @@ jobs:
 
       - name: Install shfmt
         env:
-          SHFMT_VERSION: "3.8.0"
+          SHFMT_VERSION: "3.15.0"
         run: |
           curl -fsSL "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/shfmt_v${SHFMT_VERSION}_linux_amd64" \
             -o /tmp/shfmt
