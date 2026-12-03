@@ -1,0 +1,42 @@
+SQL Patching tool version 19.27.0.0.0 Production on Thu Dec  3 05:25:47 2026
+Copyright (c) 2012, 2025, Oracle.  All rights reserved.
+
+Log file for this invocation: /u00/app/oracle/cfgtoollogs/sqlpatch/sqlpatch_26048_2026_12_03_05_25_47/sqlpatch_invocation.log
+
+Connecting to database...OK
+Gathering database info...done
+
+Note:  Datapatch will only apply or rollback SQL fixes for PDBs
+       that are in an open state, no patches will be applied to closed PDBs.
+       Please refer to Note: Datapatch: Database 12c Post Patch SQL Automation
+       (Doc ID 1585822.1)
+
+Determining current state...done
+
+Current state of interim SQL patches:
+Interim patch 37499406 (OJVM RELEASE UPDATE: 19.27.0.0.250415 (37499406)):
+  Binary registry: Installed
+  PDB APP27: Not installed
+  PDB CDB$ROOT: Not installed
+  PDB PDB$SEED: Not installed
+
+Current state of release update SQL patches:
+  Binary registry:
+    19.27.0.0.0 Release_Update 250410181750: Installed
+  PDB APP27:
+    No release update patches installed
+  PDB CDB$ROOT:
+    No release update patches installed
+  PDB PDB$SEED:
+    No release update patches installed
+
+Adding patches to installation queue and performing prereq checks...done
+Installation queue:
+  For the following PDBs: CDB$ROOT PDB$SEED APP27
+    No interim patches need to be rolled back
+    Patch 37642901 (Database Release Update : 19.27.0.0.250415 (37642901)):
+      Apply from 19.1.0.0.0 Feature Release to 19.27.0.0.0 Release_Update 250410181750
+    The following interim patches will be applied:
+      37499406 (OJVM RELEASE UPDATE: 19.27.0.0.250415 (37499406))
+
+SQL Patching tool complete on Thu Dec  3 05:25:55 2026

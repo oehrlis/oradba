@@ -1,0 +1,29 @@
+SQL Patching tool version 19.27.0.0.0 Production on Wed Dec  2 20:24:07 2026
+Copyright (c) 2012, 2025, Oracle.  All rights reserved.
+
+Connecting to database...OK
+Gathering database info...done
+
+Note:  Datapatch will only apply or rollback SQL fixes for PDBs
+       that are in an open state, no patches will be applied to closed PDBs.
+
+Bootstrapping registry and package to current versions...done
+Determining current state...done
+
+Current state of interim SQL patches:
+  No interim patches found
+
+Current state of release update SQL patches:
+  Binary registry:
+    19.27.0.0.0 Release_Update 250406222727: Installed
+  PDB CDB$ROOT:
+    Applied 19.27.0.0.0 Release_Update 250406222727 successfully on 02-DEC-26 08.40.12.000000 PM
+
+Adding patches to installation queue and performing prereq checks...done
+Installation queue:
+  For the following PDBs: CDB$ROOT PDB$SEED PDB1
+    No interim patches need to be rolled back
+    No release update patches need to be installed
+    No interim patches need to be applied
+
+SQL Patching tool complete on Wed Dec  2 20:24:10 2026
