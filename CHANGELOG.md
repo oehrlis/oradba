@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-03
+
+### Fixed
+
+- `oradba_dbctl.sh start`: sqlplus ended with `WHENEVER SQLERROR EXIT SQL.SQLCODE`. The shell sees the exit code
+  modulo 256, so an ORA error whose number is a multiple of 256 let a failed `STARTUP` / `ALTER DATABASE OPEN` count
+  as success. Now `EXIT FAILURE`; the same change in `oraup.sh` and `lib/oradba_database_discovery.sh` (their exit
+  code is not evaluated). A test keeps `EXIT SQL.SQLCODE` out of `src/bin` and `src/lib`.
+- API reference (`src/doc/api/`) regenerated: it was stale since 2026-08-22 and lacked the v1.2.0 scripts.
+  `lib/oradba_db_lifecycle.sh` is listed under Database Operations, the OraDBA version comes from `VERSION`
+  instead of a fixed `v0.19.1+`, and the `oradba_install.sh` header no longer breaks markdownlint (MD049).
+
+### Changed
+
+- Documentation and code comments use a generic example extension name (`myext`) and no customer reference.
+
 ## [1.2.0] - 2026-12-03
 
 ### Added

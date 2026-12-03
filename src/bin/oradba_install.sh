@@ -332,15 +332,15 @@ backup_modified_files() {
 # Notes...: Protects runtime-managed and user config files from payload overwrite:
 #           .install_info, etc/oradba.conf, etc/oradba_homes.conf,
 #           etc/oratab, etc/sid.dummy.conf, templates/etc/oratab.example
-#           sensitive runtime files in etc/ and extensions/*/etc/
+#           sensitive runtime files in etc/ and `extensions/*/etc/`
 #           (`*.b64`, `*.pem`, `*.key`, `*.crt`, `*_customer.conf`)
 #           per-SID configs (`sid.*.conf`) EXCEPT the shipped sid._DEFAULT_.conf
 #           and ALL symlinks in etc/ (symlinks are always user-created)
 #           Single preserve path for both embedded and --github update flows.
 #           Framework configs (oradba_core.conf, oradba_standard.conf) are
 #           deliberately NOT preserved - the payload must win for those, and
-#           local overrides belong in *_customer.conf. sid._DEFAULT_.conf is the
-#           only shipped sid file, so every other sid.*.conf is user-created and
+#           local overrides belong in `*_customer.conf`. sid._DEFAULT_.conf is the
+#           only shipped sid file, so every other `sid.*.conf` is user-created and
 #           was silently lost on --update before this was added.
 # ------------------------------------------------------------------------------
 preserve_runtime_files() {

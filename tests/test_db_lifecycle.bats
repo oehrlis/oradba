@@ -561,3 +561,9 @@ EOF
     run shellcheck "${BIN}/oradba_datapatch.sh" "${BIN}/oradba_dbclone.sh" "${BIN}/oradba_dbca.sh" "${BIN}/oradba_dbctl.sh"
     [ "$status" -eq 0 ]
 }
+
+@test "no shell script exits sqlplus with SQL.SQLCODE (exit code modulo 256)" {
+    run grep -rln 'EXIT SQL\.SQLCODE' "${PROJECT_ROOT}/src/bin" "${PROJECT_ROOT}/src/lib" --include='*.sh'
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}

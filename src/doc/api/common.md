@@ -432,6 +432,27 @@ Load and validate RMAN catalog connection string
 
 ---
 
+### `oradba_default_oracle_base` {: #oradba-default-oracle-base }
+
+Return ORACLE_BASE, or the convention default when it is unset
+
+**Source:** `oradba_common.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 - Always successful
+
+**Output:** ORACLE_BASE path to stdout; WARN to stderr when the default is used
+
+!!! info "Notes"
+    Default ${ORADBA_DEFAULT_ORACLE_BASE:-/u00/app/oracle} as defined on
+    the conventions page (doc/conventions.md). Replaces the scattered
+    /u01/app/oracle fallbacks (#225).
+
+---
+
 ### `oradba_log` {: #oradba-log }
 
 Modern unified logging function with level filtering and color support
@@ -454,6 +475,28 @@ Modern unified logging function with level filtering and color support
     Legacy DEBUG=1 support for backward compatibility
     TRACE level is finer than DEBUG for very detailed diagnostics
     Replaces deprecated log_info/log_warn/log_error/log_debug functions
+
+---
+
+### `oradba_resolve_log_file` {: #oradba-resolve-log-file }
+
+Resolve the log file path for a control script, with a fallback
+
+**Source:** `oradba_common.sh`
+
+**Arguments:**
+
+- $1 - Log file name (e.g. oradba_dbctl.log)
+
+**Returns:** 0 - Always successful
+
+**Output:** Log file path to stdout; WARN to stderr when falling back
+
+!!! info "Notes"
+    Directory: ${ORADBA_LOG:-/var/log/oracle}, created if missing.
+    When it cannot be created or is not writable, falls back to
+    ${TMPDIR:-/tmp} and says so - one behaviour for all control
+    scripts (open-work M7), never a silent switch.
 
 ---
 

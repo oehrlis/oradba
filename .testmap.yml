@@ -31,6 +31,7 @@ mappings:
     - test_oradba_common.bats
     - test_oraenv.bats
     - test_oraup.bats
+    - test_db_lifecycle.bats
   src/lib/oradba_version_metadata.sh:
     - test_oradba_common.bats
     - test_oradba_version.bats
@@ -96,6 +97,7 @@ mappings:
   
   src/bin/oraup.sh:
     - test_oraup.bats
+    - test_db_lifecycle.bats
   
   src/bin/dbstatus.sh:
     - test_oradba_db_functions.bats

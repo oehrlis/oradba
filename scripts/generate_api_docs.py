@@ -33,6 +33,7 @@ OUTPUT_DIR = PROJECT_ROOT / "src" / "doc" / "api"
 CATEGORY_MAP = {
     "oradba_common.sh": "common",
     "oradba_db_functions.sh": "database",
+    "oradba_db_lifecycle.sh": "database",
     "oradba_registry.sh": "registry",
     "oradba_aliases.sh": "aliases",
     "oradba_env_builder.sh": "environment",
@@ -337,6 +338,7 @@ def generate_index_page():
     
     print("[INFO] Generating index page")
     
+    oradba_version = (PROJECT_ROOT / "VERSION").read_text(encoding="utf-8").strip()
     current_date = datetime.now().strftime("%Y-%m-%d")
     
     content = f"""# API Reference
@@ -508,7 +510,7 @@ see the project repository documentation.
 
 **API Reference Version:** 1.0  
 **Last Generated:** {current_date}  
-**OraDBA Version:** v0.19.1+
+**OraDBA Version:** v{oradba_version}
 """
     
     with open(output_file, 'w', encoding='utf-8') as f:

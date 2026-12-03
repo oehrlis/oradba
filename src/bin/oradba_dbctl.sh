@@ -305,11 +305,12 @@ EOF
             ;;
     esac
 
-    # Start the database
+    # Start the database. EXIT FAILURE, not SQL.SQLCODE: the shell sees the
+    # code modulo 256, so an ORA error that is a multiple of 256 read as success.
     oradba_log DEBUG "${SCRIPT_NAME}: start_database() - Executing: ${start_sql}"
     local rc=0
     sqlplus -s / as sysdba << EOF >> "${LOGFILE}" 2>&1 || rc=$?
-WHENEVER SQLERROR EXIT SQL.SQLCODE
+WHENEVER SQLERROR EXIT FAILURE
 ${start_sql}
 EXIT;
 EOF

@@ -521,22 +521,53 @@ Add a new Oracle Home
 
 ---
 
-### `ask_justification` {: #ask-justification }
+### `add_tns_alias` {: #add-tns-alias }
 
-Prompt for justification when operating on multiple databases
+Append a tnsnames.ora alias when it is not defined yet
 
-**Source:** `oradba_dbctl.sh`
+**Source:** `oradba_dbca.sh`
 
 **Arguments:**
 
-- $1 - Action name (start/stop/restart), $2 - Database count
+- $1 - tnsnames.ora path
+- $2 - Alias
+- $3 - Service name
 
-**Returns:** 0 if confirmed, 1 if cancelled or no justification
+**Returns:** 0
 
-**Output:** Warning banner, prompts for justification and confirmation to stdout
+**Output:** Status messages to log
 
-!!! info "Notes"
-    Skipped if FORCE_MODE=true; logs justification; requires 'yes' to proceed
+---
+
+### `apply_force_logging` {: #apply-force-logging }
+
+Switch the new database to FORCE LOGGING
+
+**Source:** `oradba_dbca.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 on success, 1 on error
+
+**Output:** Status messages to log
+
+---
+
+### `apply_patches` {: #apply-patches }
+
+Run datapatch -verbose and utlrp
+
+**Source:** `oradba_datapatch.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 on success, RC_FAILED on error
+
+**Output:** datapatch output to stdout
 
 ---
 
@@ -550,12 +581,14 @@ Prompt for justification when operating on multiple databases
 
 - $1 - Action name (start/stop/restart), $2 - Database count
 
-**Returns:** 0 if confirmed, 1 if cancelled or no justification
+**Returns:** 0 if confirmed, 1 if cancelled, no justification, or stdin is not a
 
 **Output:** Warning banner, prompts for justification and confirmation to stdout
 
 !!! info "Notes"
-    Skipped if FORCE_MODE=true; logs justification; requires 'yes' to proceed
+    Skipped if FORCE_MODE=true; logs justification; requires 'yes' to
+    proceed. On a non-interactive stdin it fails with a message naming
+    --force rather than reading from a stream that cannot answer.
 
 ---
 
@@ -569,7 +602,7 @@ Prompt for justification when operating on all listeners (safety check)
 
 - $1 - Action name (start/stop/restart), $2 - Count of affected listeners
 
-**Returns:** 0 if user confirms, 1 if cancelled or no justification
+**Returns:** 0 if user confirms, 1 if cancelled, no justification, or stdin
 
 **Output:** Warning banner, prompts for justification and confirmation
 
@@ -588,7 +621,7 @@ Prompt for justification when operating on multiple connectors
 
 - $1 - Action name (start/stop/restart), $2 - Connector count
 
-**Returns:** 0 if confirmed, 1 if cancelled or no justification
+**Returns:** 0 if confirmed, 1 if cancelled, no justification, or stdin is
 
 **Output:** Warning banner, prompts for justification and confirmation to stdout
 
@@ -704,6 +737,22 @@ Backup modified configuration files before update
 
 ---
 
+### `build_init_params` {: #build-init-params }
+
+Assemble the initParams value for the dbt response file
+
+**Source:** `oradba_dbca.sh`
+
+**Arguments:**
+
+- None (uses SGA_MB, PGA_MB, DB_DOMAIN, DB_UNIQUE_NAME, DB_SID)
+
+**Returns:** 0
+
+**Output:** Comma separated init parameters to stdout
+
+---
+
 ### `check_additional_files` {: #check-additional-files }
 
 Detect user-added files not in official checksum (customizations)
@@ -740,6 +789,22 @@ Check if version is pre-1.0 archived release and display notice
 !!! info "Notes"
     All 0.x.x versions are considered archived
     Displays upgrade recommendation for production use
+
+---
+
+### `check_database` {: #check-database }
+
+Confirm the instance is OPEN and read the dictionary release
+
+**Source:** `oradba_datapatch.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 when OPEN, RC_DB otherwise
+
+**Output:** None (sets DICT_VERSION, IS_CDB, CLOSED_PDBS)
 
 ---
 
@@ -841,6 +906,25 @@ Verify integrity of all enabled extensions using their .extension.checksum files
 
 ---
 
+### `check_file_mapping` {: #check-file-mapping }
+
+Refuse files outside the source data directory
+
+**Source:** `oradba_dbclone.sh`
+
+**Arguments:**
+
+- $1 - Source data directory
+
+**Returns:** 0 when every file maps, 1 otherwise
+
+**Output:** Messages to log
+
+!!! info "Notes"
+    Control files are set explicitly, they are not checked here.
+
+---
+
 ### `check_github_connectivity` {: #check-github-connectivity }
 
 Test connectivity to GitHub API for update/installation features
@@ -876,6 +960,22 @@ Verify OraDBA installation integrity using SHA256 checksums
 
 !!! info "Notes"
     Reads .oradba.checksum; excludes .install_info; calls check_additional_files and check_extension_checksums
+
+---
+
+### `check_major` {: #check-major }
+
+Refuse a major release change between home and dictionary
+
+**Source:** `oradba_datapatch.sh`
+
+**Arguments:**
+
+- None (uses ORACLE_HOME, DICT_VERSION)
+
+**Returns:** 0 when equal, RC_MAJOR when different, RC_FAILED when unknown
+
+**Output:** Messages to log
 
 ---
 
@@ -1054,6 +1154,30 @@ Verify write permissions for installation directory
 
 ---
 
+### `check_qopatch_dirs` {: #check-qopatch-dirs }
+
+Find OPATCH_\* directory objects that point outside ORACLE_HOME
+
+**Source:** `oradba_datapatch.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0
+
+**Output:** None (sets STALE_DIRS, one "con_name directory path" per line)
+
+!!! info "Notes"
+    After a clone or home switch OPATCH_INST_DIR, OPATCH_LOG_DIR and
+    OPATCH_SCRIPT_DIR still point to the old home, and datapatch
+    -prereq fails with ORA-20013 "DBMS_QOPATCH ran mostly in non
+    install area" (seen 2026-12-02: clone from a 19.27 home below /u00
+    into a 19.19 home below /opt/oracle). OPATCH_TEMP_DIR is
+    recreated by datapatch itself.
+
+---
+
 ### `check_required_tools` {: #check-required-tools }
 
 Verify required system tools are available
@@ -1132,6 +1256,28 @@ Validate oradba_services.sh exists and is executable
 
 ---
 
+### `check_status` {: #check-status }
+
+Health probe for one instance, result as exit code
+
+**Source:** `oradba_dbctl.sh`
+
+**Arguments:**
+
+- $1 - Database SID
+
+**Returns:** 0 healthy: PRIMARY / SNAPSHOT STANDBY READ WRITE with every PDB
+
+**Output:** One status line to stdout
+
+!!! info "Notes"
+    Codes of Oracle's checkDBStatus.sh (4 is its Data Guard observer
+    check, not used here). Stricter than Oracle: every PDB must be
+    open as the role requires, not just one, and NOMOUNT is 2.
+    Connects with / as sysdba - no OPS$ account, no password.
+
+---
+
 ### `check_system_info` {: #check-system-info }
 
 Display system information (OS, version, hostname, user, shell)
@@ -1167,6 +1313,29 @@ Verify availability of critical system tools required for OraDBA
 
 !!! info "Notes"
     Critical check; missing tools prevent installation; shows versions in verbose mode
+
+---
+
+### `check_update_version` {: #check-update-version }
+
+Compare the version to install against the installed version
+
+**Source:** `oradba_install.sh`
+
+**Arguments:**
+
+- $1 - New version
+- $2 - Installed version
+
+**Returns:** 0 when the update should proceed
+
+**Output:** Decision via log_info/log_warn/log_error
+
+!!! info "Notes"
+    Exits 0 for the same version and 1 for a downgrade unless
+    FORCE_UPDATE=true. Called from perform_update when the version is
+    known up front (embedded payload) and after extraction otherwise
+    (--github, --local), so both paths apply the same rule.
 
 ---
 
@@ -1208,6 +1377,29 @@ Read and return OraDBA version from VERSION file
 
 ---
 
+### `classify_prereq` {: #classify-prereq }
+
+Extract the outstanding work from datapatch -prereq output
+
+**Source:** `oradba_datapatch.sh`
+
+**Arguments:**
+
+- $1 - datapatch -prereq output
+
+**Returns:** 0 when the queue was found, 1 when it is missing
+
+**Output:** One line per outstanding queue entry to stdout (empty = none)
+
+!!! info "Notes"
+    Inside "Installation queue:" a line is work unless it is a
+    "For the following PDBs" header or starts with "No ". Lines with
+    "need to be" that do not start with "No" (the oci-labs rule) count
+    as work as well. Fixed phrases like "nothing to apply" are not
+    used - datapatch never prints them (false FAIL 2026-08-21).
+
+---
+
 ### `cleanup` {: #cleanup }
 
 Remove temporary directory on script exit
@@ -1225,6 +1417,9 @@ Remove temporary directory on script exit
 !!! info "Notes"
     Called automatically via trap EXIT
     Removes TEMP_DIR if set and exists
+    Update mode: on a non-zero exit while a backup exists (BACKUP_DIR,
+    cleared once the update is verified), restores the previous
+    installation so a failed update never leaves a broken prefix (#224)
 
 ---
 
@@ -1587,6 +1782,29 @@ Display version information
 
 ---
 
+### `component_options` {: #component-options }
+
+Map a component profile to the dbca dbOptions string
+
+**Source:** `oradba_dbca.sh`
+
+**Arguments:**
+
+- $1 - Release (19c|26ai)
+- $2 - Profile (minimal|security|full)
+
+**Returns:** 0 on a known profile, 1 otherwise
+
+**Output:** dbOptions value to stdout
+
+!!! info "Notes"
+    OMS is Oracle Label Security in dbca terms. XDB, catalog and
+    catproc are always installed. Multimedia (IMEDIA) exists in 19c
+    only. DV is installed, not configured - enabling Database Vault
+    (DBMS_MACADM.CONFIGURE_DV, ENABLE_DV) stays a deliberate step.
+
+---
+
 ### `create_directories` {: #create-directories }
 
 Create database directories if they don't exist
@@ -1807,6 +2025,25 @@ Detect appropriate shell profile file for current user
 
 ---
 
+### `detect_version` {: #detect-version }
+
+Derive the template release from the Oracle Home
+
+**Source:** `oradba_dbca.sh`
+
+**Arguments:**
+
+- None (uses ORACLE_HOME)
+
+**Returns:** 0 when detected, 1 otherwise
+
+**Output:** 19c or 26ai to stdout
+
+!!! info "Notes"
+    oraversion -majorVersion: 19 -\> 19c, 23 -\> 26ai
+
+---
+
 ### `determine_default_prefix` {: #determine-default-prefix }
 
 Auto-detect default OraDBA installation prefix from Oracle environment
@@ -1882,6 +2119,38 @@ Display formatted header with timestamp and database info
 
 ---
 
+### `do_backup` {: #do-backup }
+
+RMAN backup of the source database plus oradba_clone.info
+
+**Source:** `oradba_dbclone.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** RC_OK, RC_USAGE when refused, RC_FAILED on error
+
+**Output:** RMAN output, messages to log
+
+---
+
+### `do_duplicate` {: #do-duplicate }
+
+New database from the backup with RMAN DUPLICATE
+
+**Source:** `oradba_dbclone.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** RC_OK, RC_USAGE when refused, RC_FAILED on error
+
+**Output:** RMAN output, messages to log
+
+---
+
 ### `download_extension_from_github` {: #download-extension-from-github }
 
 Download extension from GitHub repository
@@ -1893,15 +2162,18 @@ Download extension from GitHub repository
 - $1 - Repository (owner/repo format)
 - $2 - Version/tag (optional, uses latest if empty)
 - $3 - Output file path
+- $4 - Branch (optional, installs a development tree on purpose)
 
 **Returns:** 0 on success, 1 on failure
 
-**Output:** Download status to stdout, errors to stderr
+**Output:** Download status to stdout, errors and warnings to stderr
 
 !!! info "Notes"
-    Tries: specific release → latest release → tags → main/master branch
-    Normalizes GitHub URLs, validates repo format
-    Supports both curl and wget
+    Tries: specific release → latest release → latest tag
+    Falls back to tags only when the API answered 404 for releases
+    and the repository itself is accessible; any other API error
+    (rate limit, no access, network) aborts with its cause
+    A branch is installed only when $4 is given, never as fallback
     Adds 'v' prefix to versions if missing
 
 ---
@@ -2062,6 +2334,28 @@ Extract OraDBA from local tarball file
     Extracts to TEMP_DIR with filesystem sync for containers
     Includes retry logic for slow filesystem sync
     Used for air-gapped installations
+
+---
+
+### `fix_qopatch_dirs` {: #fix-qopatch-dirs }
+
+Re-point the stale OPATCH_\* directory objects to ORACLE_HOME
+
+**Source:** `oradba_datapatch.sh`
+
+**Arguments:**
+
+- None (uses STALE_DIRS)
+
+**Returns:** 0 on success, RC_FAILED on error
+
+**Output:** Messages to log
+
+!!! info "Notes"
+    In a CDB the OPATCH_\* directories are Oracle-maintained common
+    objects: a change in a PDB fails with ORA-65040, a change in
+    CDB$ROOT reaches every PDB. So each directory is replaced once,
+    in the root (or in the non-CDB itself).
 
 ---
 
@@ -2566,11 +2860,108 @@ Determine TNS_ADMIN directory path
 
 ---
 
+### `github_api_get` {: #github-api-get }
+
+GET a GitHub API URL and keep HTTP status, headers, body and error
+
+**Source:** `oradba_extension.sh`
+
+**Arguments:**
+
+- $1 - API URL
+
+**Returns:** 0 on HTTP 200, 1 otherwise
+
+**Output:** None; sets GH_API_URL, GH_API_STATUS (000 = no HTTP answer),
+
+!!! info "Notes"
+    Call directly, not in $(...) - the result lives in globals
+    wget fallback does not send the token (it would show in ps)
+
+---
+
+### `github_api_header` {: #github-api-header }
+
+Value of a response header from the last github_api_get call
+
+**Source:** `oradba_extension.sh`
+
+**Arguments:**
+
+- $1 - Header name (case-insensitive)
+
+**Returns:** 0
+
+**Output:** Header value (last occurrence), empty if missing
+
+---
+
+### `github_api_report_error` {: #github-api-report-error }
+
+Explain why the last github_api_get call failed
+
+**Source:** `oradba_extension.sh`
+
+**Arguments:**
+
+- $1 - Repository (owner/repo)
+
+**Returns:** 0
+
+**Output:** ERROR line with cause and a hint to stderr
+
+!!! info "Notes"
+    Distinguishes no HTTP answer (network/proxy), 401 bad token,
+    403/429 rate limit (with reset time) or access denied, 404
+
+---
+
+### `github_curl` {: #github-curl }
+
+Run curl with the GitHub token as Authorization header, if set
+
+**Source:** `oradba_extension.sh`
+
+**Arguments:**
+
+- $@ - curl arguments
+
+**Returns:** Exit code of curl
+
+**Output:** Output of curl
+
+!!! info "Notes"
+    Token from GITHUB_TOKEN, else GH_TOKEN (5000 instead of 60 API
+    requests per hour, access to private repositories)
+    The header is passed via --config on stdin, so the token never
+    appears in the process list
+
+---
+
 ### `import_config` {: #import-config }
 
 Import Oracle Homes configuration
 
 **Source:** `oradba_homes.sh`
+
+---
+
+### `info_value` {: #info-value }
+
+Read one key from oradba_clone.info
+
+**Source:** `oradba_dbclone.sh`
+
+**Arguments:**
+
+- $1 - Key
+
+**Returns:** 0
+
+**Output:** Value to stdout (empty when missing)
+
+!!! info "Notes"
+    The file is parsed, never sourced - it comes from another host.
 
 ---
 
@@ -3573,6 +3964,38 @@ Parse command line arguments and validate required parameters
 
 Parse command-line arguments
 
+**Source:** `oradba_dbclone.sh`
+
+**Arguments:**
+
+- $@ - All command-line arguments
+
+**Returns:** 0 on success, exits RC_USAGE on error
+
+**Output:** None (sets global variables)
+
+---
+
+### `parse_arguments` {: #parse-arguments }
+
+Parse command-line arguments
+
+**Source:** `oradba_datapatch.sh`
+
+**Arguments:**
+
+- $@ - All command-line arguments
+
+**Returns:** 0 on success, exits RC_USAGE on error
+
+**Output:** None (sets global variables)
+
+---
+
+### `parse_arguments` {: #parse-arguments }
+
+Parse command-line arguments
+
 **Source:** `oradba_dbca.sh`
 
 **Arguments:**
@@ -3582,6 +4005,27 @@ Parse command-line arguments
 **Returns:** 0 on success, 1 on error
 
 **Output:** None (sets global variables)
+
+---
+
+### `parse_bool` {: #parse-bool }
+
+Normalise a boolean switch value
+
+**Source:** `oradba_dbca.sh`
+
+**Arguments:**
+
+- $1 - Name of the switch (for the error message)
+- $2 - Value
+
+**Returns:** 0 on a known value, 1 on anything else
+
+**Output:** "true" or "false" to stdout
+
+!!! info "Notes"
+    Accepts true|false|yes|no|1|0 in any case. An unknown value is an
+    error, never a silent default.
 
 ---
 
@@ -3665,7 +4109,7 @@ Two-phase sync: pull from source peer to local, then push to all other peers
 
 ### `perform_update` {: #perform-update }
 
-Execute update of existing OraDBA installation
+Pre-checks and backup for an update of an existing installation
 
 **Source:** `oradba_install.sh`
 
@@ -3673,15 +4117,17 @@ Execute update of existing OraDBA installation
 
 - None (uses global variables)
 
-**Returns:** 0 on success, 1 on failure
+**Returns:** 0 on success; exits 0 when already up to date, 1 on failure
 
 **Output:** Update progress and status to stdout
 
 !!! info "Notes"
-    Orchestrates: backup, preserve configs, extract new version, restore configs
-    Version comparison with --force override
-    Automatic rollback on failure
-    Preserves user customizations
+    Sets the globals UPDATE_VERSION_CHECKED, BACKUP_DIR and CONFIG_DIR.
+    Must be called directly, not in a command substitution: its exit
+    calls have to end the installer (#224).
+    Does not remove the installation - that happens in the main flow
+    only after the new version was extracted successfully. A failure
+    after the backup triggers the restore in cleanup().
 
 ---
 
@@ -3709,6 +4155,43 @@ Write auto-discovered instances to oratab file with fallback
 
 ---
 
+### `post_config` {: #post-config }
+
+Post steps of the Oracle container images
+
+**Source:** `oradba_dbca.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 on success, 1 on error
+
+**Output:** Status messages to log
+
+!!! info "Notes"
+    local_listener='' (register with the default listener on 1521),
+    open all PDBs and SAVE STATE, tnsnames aliases for SID and PDB in
+    the TNS_ADMIN of the home (orabasehome for read-only homes).
+
+---
+
+### `prepare_dbt` {: #prepare-dbt }
+
+Render the dbt template and the dbt-specific placeholders
+
+**Source:** `oradba_dbca.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 on success, 1 on error
+
+**Output:** None (sets DBT_FILE, DB_OPTIONS, INIT_PARAMS, GDB_NAME, NUMBER_PDBS)
+
+---
+
 ### `preserve_runtime_files` {: #preserve-runtime-files }
 
 Preserve runtime-generated files before installation overwrite
@@ -3728,10 +4211,16 @@ Preserve runtime-generated files before installation overwrite
     Protects runtime-managed and user config files from payload overwrite:
     .install_info, etc/oradba.conf, etc/oradba_homes.conf,
     etc/oratab, etc/sid.dummy.conf, templates/etc/oratab.example
-    sensitive runtime files in etc/ and extensions/*/etc/
+    sensitive runtime files in etc/ and `extensions/*/etc/`
     (`*.b64`, `*.pem`, `*.key`, `*.crt`, `*_customer.conf`)
+    per-SID configs (`sid.*.conf`) EXCEPT the shipped sid._DEFAULT_.conf
     and ALL symlinks in etc/ (symlinks are always user-created)
     Single preserve path for both embedded and --github update flows.
+    Framework configs (oradba_core.conf, oradba_standard.conf) are
+    deliberately NOT preserved - the payload must win for those, and
+    local overrides belong in `*_customer.conf`. sid._DEFAULT_.conf is the
+    only shipped sid file, so every other `sid.*.conf` is user-created and
+    was silently lost on --update before this was added.
 
 ---
 
@@ -3858,6 +4347,46 @@ Resolve non-DataSafe TNS_ADMIN for display
 
 ---
 
+### `resolve_oracle_base` {: #resolve-oracle-base }
+
+Return ORACLE_BASE, or the convention default when it is unset
+
+**Source:** `oradba_logrotate.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0
+
+**Output:** ORACLE_BASE path to stdout; WARN to stderr when the default is used
+
+!!! info "Notes"
+    Default ${ORADBA_DEFAULT_ORACLE_BASE:-/u00/app/oracle} per the
+    conventions page (#225); standalone script, so no oradba_common.sh
+
+---
+
+### `resolve_oracle_base` {: #resolve-oracle-base }
+
+Return ORACLE_BASE, or the convention default when it is unset
+
+**Source:** `oradba_sqlnet.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0
+
+**Output:** ORACLE_BASE path to stdout; WARN to stderr when the default is used
+
+!!! info "Notes"
+    Default ${ORADBA_DEFAULT_ORACLE_BASE:-/u00/app/oracle} per the
+    conventions page (#225); standalone script, so no oradba_common.sh
+
+---
+
 ### `resolve_oracle_home_name` {: #resolve-oracle-home-name }
 
 Resolve Oracle Home alias to actual NAME from oradba_homes.conf
@@ -3874,6 +4403,51 @@ Resolve Oracle Home alias to actual NAME from oradba_homes.conf
 
 !!! info "Notes"
     Checks both NAME and ALIAS_NAME columns in oradba_homes.conf
+
+---
+
+### `resolve_profile_home` {: #resolve-profile-home }
+
+Resolve the home directory whose profile OraDBA should be wired into
+
+**Source:** `oradba_install.sh`
+
+**Arguments:**
+
+- None (uses PROFILE_USER)
+
+**Returns:** 0 if a home directory was resolved, 1 otherwise
+
+**Output:** Home directory path to stdout; diagnostics to stderr via log_\*
+
+!!! info "Notes"
+    Without --profile-user this is ${HOME}, which is correct when the
+    installer runs as the Oracle user - the intended way to install.
+    When the installer runs under sudo/become (Ansible does), ${HOME} is
+    /root and the Oracle user's profile is never touched, so oradba is
+    installed but not available interactively. --profile-user names the
+    real target. getent is used where present; macOS has no getent, so
+    `eval echo ~user` is the fallback.
+
+---
+
+### `resolve_sha256_cmd` {: #resolve-sha256-cmd }
+
+Select the SHA-256 tool for checksum verification
+
+**Source:** `oradba_version.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 when a tool was found, 1 otherwise
+
+**Output:** Sets global array SHA256_CMD; error message when no tool exists
+
+!!! info "Notes"
+    sha256sum, else shasum -a 256 (macOS). Without either the check
+    reported "FAILED" with 0 issues - the missing tool is named now.
 
 ---
 
@@ -3935,6 +4509,25 @@ Execute oradba_services.sh as Oracle user with sudo/su
 
 ---
 
+### `run_clone` {: #run-clone }
+
+Delegate template type clone to oradba_dbclone.sh duplicate
+
+**Source:** `oradba_dbca.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** Exit code of oradba_dbclone.sh
+
+**Output:** Output of oradba_dbclone.sh
+
+!!! info "Notes"
+    The password goes over stdin, not argv.
+
+---
+
 ### `run_dbca` {: #run-dbca }
 
 Execute DBCA with response file
@@ -3947,7 +4540,7 @@ Execute DBCA with response file
 
 **Returns:** 0 on success, 1 on error
 
-**Output:** DBCA output to log
+**Output:** DBCA output to stdout and log
 
 ---
 
@@ -3988,6 +4581,39 @@ Execute all pre-installation validation checks
     Runs: required tools, optional tools, disk space, permissions
     Stops installation if critical checks fail
     Optional tool checks only warn, don't block
+
+---
+
+### `run_prereq` {: #run-prereq }
+
+Run datapatch -prereq and classify the queue
+
+**Source:** `oradba_datapatch.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 when classified, RC_FAILED when datapatch failed or the queue
+
+**Output:** None (sets OUTSTANDING)
+
+---
+
+### `run_rman` {: #run-rman }
+
+Run an RMAN script against the target or the auxiliary instance
+
+**Source:** `oradba_dbclone.sh`
+
+**Arguments:**
+
+- $1 - "target" or "auxiliary"
+- $2 - RMAN commands
+
+**Returns:** rman exit code
+
+**Output:** RMAN output to stdout and the log file
 
 ---
 
@@ -4050,6 +4676,46 @@ Send email notification on success or failure
 
 ---
 
+### `set_environment` {: #set-environment }
+
+Set ORACLE_SID and find the Oracle Home
+
+**Source:** `oradba_dbclone.sh`
+
+**Arguments:**
+
+- $1 - SID
+
+**Returns:** 0 on success, 1 when no usable home is found
+
+**Output:** Messages to log
+
+!!! info "Notes"
+    oradba_set_sid_env keeps a given ORACLE_HOME when the SID is
+    not in oratab - the new SID of a duplicate never is.
+
+---
+
+### `set_environment` {: #set-environment }
+
+Set the Oracle environment for DB_SID
+
+**Source:** `oradba_datapatch.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 on success, 1 when no usable home is found
+
+**Output:** Messages to log
+
+!!! info "Notes"
+    oradba_set_sid_env: oraenv.sh when the SID is in oratab, the
+    given ORACLE_HOME otherwise (container without oratab entry yet).
+
+---
+
 ### `set_install_info` {: #set-install-info }
 
 Set installation metadata key-value pair
@@ -4087,6 +4753,30 @@ Set Oracle environment for listener operations (ORACLE_HOME, PATH, TNS_ADMIN)
 
 !!! info "Notes"
     Gets Oracle Home from get_first_oracle_home; exports ORACLE_HOME, PATH, TNS_ADMIN
+
+---
+
+### `set_prefix_ownership` {: #set-prefix-ownership }
+
+Hand the installed tree to the user who will actually run it
+
+**Source:** `oradba_install.sh`
+
+**Arguments:**
+
+- $1 - Installation prefix directory
+
+**Returns:** 0 on success or when nothing needs doing, 1 if ownership could not
+
+**Output:** Status via log_\*
+
+!!! info "Notes"
+    Only acts when --profile-user is given AND the installer runs as
+    root. Without this an Ansible `become: true` run leaves the whole
+    prefix root-owned and the Oracle user cannot write its own logs -
+    the same root cause as the root-owned /var/log/oracle. Never fails
+    silently: if chown does not work, that is reported, because a silent
+    skip looks exactly like a successful install.
 
 ---
 
@@ -4285,6 +4975,26 @@ Display list of all installed extensions with status indicators
 
 !!! info "Notes"
     Sorted by priority; checksum indicator (✓/✗) for enabled extensions
+
+---
+
+### `show_inventory` {: #show-inventory }
+
+Show home patches against DBA_REGISTRY_SQLPATCH (information)
+
+**Source:** `oradba_datapatch.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0
+
+**Output:** Patch lines to stdout
+
+!!! info "Notes"
+    Not every home patch has a SQL part (JDK, OPatch-only fixes), so a
+    home patch missing in the registry is shown, not judged.
 
 ---
 
@@ -4842,6 +5552,10 @@ Substitute template variables with actual values
 
 **Output:** Generated response file
 
+!!! info "Notes"
+    Replacement strings are quoted so that '&' in a password is taken
+    literally (bash 5.2 patsub_replacement).
+
 ---
 
 ### `test_item` {: #test-item }
@@ -5068,6 +5782,22 @@ Display usage information and examples
 
 ### `usage` {: #usage }
 
+Display usage information
+
+**Source:** `oradba_dbclone.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** Exits with 0
+
+**Output:** Usage text to stdout
+
+---
+
+### `usage` {: #usage }
+
 Display usage information and command-line options
 
 **Source:** `dbstatus.sh`
@@ -5185,6 +5915,22 @@ Display usage information, options, examples
 
 !!! info "Notes"
     Shows rsync options, peer hosts, SSH config; demonstrates common use cases
+
+---
+
+### `usage` {: #usage }
+
+Display usage information
+
+**Source:** `oradba_datapatch.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** Exits with 0
+
+**Output:** Usage text to stdout
 
 ---
 
@@ -5514,6 +6260,48 @@ Validate write permissions for installation target
     Checks target if exists, otherwise checks/creates parent directory
     Suggests sudo or alternative location if no permissions
     Handles root directory edge case
+
+---
+
+### `verify_open` {: #verify-open }
+
+Confirm the new instance is OPEN after dbca
+
+**Source:** `oradba_dbca.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 when OPEN, 1 otherwise
+
+**Output:** Status messages to log
+
+!!! info "Notes"
+    dbca has returned 0 after partial failures; the open instance is
+    the evidence, not the dbca exit code.
+
+---
+
+### `verify_registry` {: #verify-registry }
+
+Confirm every installed component in DBA_REGISTRY is VALID
+
+**Source:** `oradba_dbca.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 when all components are VALID (or OPTION OFF), 1 otherwise
+
+**Output:** Component and invalid object list to log
+
+!!! info "Notes"
+    dbca reports success with CATPROC INVALID - seen 2026-12-02 on a
+    19.27 home whose rdbms/admin/dbmsdg.sql held DBMS_DISKGROUP
+    without a closing slash: DBMS_DG missing, DBMS_SUMMARY broken.
+    The database is left in place for inspection.
 
 ---
 

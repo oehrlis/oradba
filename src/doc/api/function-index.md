@@ -35,9 +35,11 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`_oraenv_unset_old_env`](scripts.md#-oraenv-unset-old-env) - Scripts and Commands
 - [`_oraenv_usage`](scripts.md#-oraenv-usage) - Scripts and Commands
 - [`add_home`](scripts.md#add-home) - Scripts and Commands
+- [`add_tns_alias`](scripts.md#add-tns-alias) - Scripts and Commands
 - [`add_to_sqlpath`](common.md#add-to-sqlpath) - Core Utilities
 - [`alias_exists`](common.md#alias-exists) - Core Utilities
-- [`ask_justification`](scripts.md#ask-justification) - Scripts and Commands
+- [`apply_force_logging`](scripts.md#apply-force-logging) - Scripts and Commands
+- [`apply_patches`](scripts.md#apply-patches) - Scripts and Commands
 - [`ask_justification`](scripts.md#ask-justification) - Scripts and Commands
 - [`ask_justification`](scripts.md#ask-justification) - Scripts and Commands
 - [`ask_justification`](scripts.md#ask-justification) - Scripts and Commands
@@ -46,17 +48,21 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`backup_file`](scripts.md#backup-file) - Scripts and Commands
 - [`backup_installation`](scripts.md#backup-installation) - Scripts and Commands
 - [`backup_modified_files`](scripts.md#backup-modified-files) - Scripts and Commands
+- [`build_init_params`](scripts.md#build-init-params) - Scripts and Commands
 - [`capture_sid_config_vars`](common.md#capture-sid-config-vars) - Core Utilities
 - [`check_additional_files`](scripts.md#check-additional-files) - Scripts and Commands
 - [`check_archived_version`](scripts.md#check-archived-version) - Scripts and Commands
+- [`check_database`](scripts.md#check-database) - Scripts and Commands
 - [`check_database_connection`](database.md#check-database-connection) - Database Operations
 - [`check_database_connectivity`](scripts.md#check-database-connectivity) - Scripts and Commands
 - [`check_disk_space`](scripts.md#check-disk-space) - Scripts and Commands
 - [`check_disk_space`](scripts.md#check-disk-space) - Scripts and Commands
 - [`check_existing_installation`](scripts.md#check-existing-installation) - Scripts and Commands
 - [`check_extension_checksums`](scripts.md#check-extension-checksums) - Scripts and Commands
+- [`check_file_mapping`](scripts.md#check-file-mapping) - Scripts and Commands
 - [`check_github_connectivity`](scripts.md#check-github-connectivity) - Scripts and Commands
 - [`check_integrity`](scripts.md#check-integrity) - Scripts and Commands
+- [`check_major`](scripts.md#check-major) - Scripts and Commands
 - [`check_optional_tools`](scripts.md#check-optional-tools) - Scripts and Commands
 - [`check_optional_tools`](scripts.md#check-optional-tools) - Scripts and Commands
 - [`check_oracle_environment`](scripts.md#check-oracle-environment) - Scripts and Commands
@@ -66,14 +72,18 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`check_oradba_installation`](scripts.md#check-oradba-installation) - Scripts and Commands
 - [`check_parallel_method`](scripts.md#check-parallel-method) - Scripts and Commands
 - [`check_permissions`](scripts.md#check-permissions) - Scripts and Commands
+- [`check_qopatch_dirs`](scripts.md#check-qopatch-dirs) - Scripts and Commands
 - [`check_required_tools`](scripts.md#check-required-tools) - Scripts and Commands
 - [`check_root`](scripts.md#check-root) - Scripts and Commands
 - [`check_root`](scripts.md#check-root) - Scripts and Commands
 - [`check_services_script`](scripts.md#check-services-script) - Scripts and Commands
+- [`check_status`](scripts.md#check-status) - Scripts and Commands
 - [`check_system_info`](scripts.md#check-system-info) - Scripts and Commands
 - [`check_system_tools`](scripts.md#check-system-tools) - Scripts and Commands
+- [`check_update_version`](scripts.md#check-update-version) - Scripts and Commands
 - [`check_updates`](scripts.md#check-updates) - Scripts and Commands
 - [`check_version`](scripts.md#check-version) - Scripts and Commands
+- [`classify_prereq`](scripts.md#classify-prereq) - Scripts and Commands
 - [`cleanup`](scripts.md#cleanup) - Scripts and Commands
 - [`cleanup_previous_sid_config`](common.md#cleanup-previous-sid-config) - Core Utilities
 - [`cmd_add`](scripts.md#cmd-add) - Scripts and Commands
@@ -98,6 +108,7 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`cmd_validate_all`](scripts.md#cmd-validate-all) - Scripts and Commands
 - [`cmd_version`](scripts.md#cmd-version) - Scripts and Commands
 - [`command_exists`](common.md#command-exists) - Core Utilities
+- [`component_options`](scripts.md#component-options) - Scripts and Commands
 - [`configure_sqlpath`](common.md#configure-sqlpath) - Core Utilities
 - [`create_directories`](scripts.md#create-directories) - Scripts and Commands
 - [`create_dynamic_alias`](aliases.md#create-dynamic-alias) - Alias Management
@@ -117,11 +128,14 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`detect_oracle_version`](scripts.md#detect-oracle-version) - Scripts and Commands
 - [`detect_product_type`](scripts.md#detect-product-type) - Scripts and Commands
 - [`detect_profile_file`](scripts.md#detect-profile-file) - Scripts and Commands
+- [`detect_version`](scripts.md#detect-version) - Scripts and Commands
 - [`determine_default_prefix`](scripts.md#determine-default-prefix) - Scripts and Commands
 - [`discover_extensions`](extensions.md#discover-extensions) - Extension System
 - [`discover_homes`](scripts.md#discover-homes) - Scripts and Commands
 - [`discover_running_oracle_instances`](scripts.md#discover-running-oracle-instances) - Scripts and Commands
 - [`display_header`](scripts.md#display-header) - Scripts and Commands
+- [`do_backup`](scripts.md#do-backup) - Scripts and Commands
+- [`do_duplicate`](scripts.md#do-duplicate) - Scripts and Commands
 - [`download_extension_from_github`](scripts.md#download-extension-from-github) - Scripts and Commands
 - [`download_github_release`](scripts.md#download-github-release) - Scripts and Commands
 - [`execute_db_query`](common.md#execute-db-query) - Core Utilities
@@ -134,6 +148,7 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`extract_embedded_payload`](scripts.md#extract-embedded-payload) - Scripts and Commands
 - [`extract_github_release`](scripts.md#extract-github-release) - Scripts and Commands
 - [`extract_local_tarball`](scripts.md#extract-local-tarball) - Scripts and Commands
+- [`fix_qopatch_dirs`](scripts.md#fix-qopatch-dirs) - Scripts and Commands
 - [`force_logrotate`](scripts.md#force-logrotate) - Scripts and Commands
 - [`format_status`](scripts.md#format-status) - Scripts and Commands
 - [`format_uptime`](database.md#format-uptime) - Database Operations
@@ -176,8 +191,13 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`get_script_dir`](common.md#get-script-dir) - Core Utilities
 - [`get_systemd_service_name`](scripts.md#get-systemd-service-name) - Scripts and Commands
 - [`get_tns_admin`](scripts.md#get-tns-admin) - Scripts and Commands
+- [`github_api_get`](scripts.md#github-api-get) - Scripts and Commands
+- [`github_api_header`](scripts.md#github-api-header) - Scripts and Commands
+- [`github_api_report_error`](scripts.md#github-api-report-error) - Scripts and Commands
+- [`github_curl`](scripts.md#github-curl) - Scripts and Commands
 - [`has_rlwrap`](aliases.md#has-rlwrap) - Alias Management
 - [`import_config`](scripts.md#import-config) - Scripts and Commands
+- [`info_value`](scripts.md#info-value) - Scripts and Commands
 - [`init_install_info`](scripts.md#init-install-info) - Scripts and Commands
 - [`init_logging`](common.md#init-logging) - Core Utilities
 - [`init_session_log`](common.md#init-session-log) - Core Utilities
@@ -255,6 +275,7 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`oradba_clean_path`](environment.md#oradba-clean-path) - Environment Management
 - [`oradba_clear_change_tracking`](environment.md#oradba-clear-change-tracking) - Environment Management
 - [`oradba_dedupe_path`](environment.md#oradba-dedupe-path) - Environment Management
+- [`oradba_default_oracle_base`](common.md#oradba-default-oracle-base) - Core Utilities
 - [`oradba_detect_rooh`](environment.md#oradba-detect-rooh) - Environment Management
 - [`oradba_env_output_divider`](scripts.md#oradba-env-output-divider) - Scripts and Commands
 - [`oradba_env_output_kv`](scripts.md#oradba-env-output-kv) - Scripts and Commands
@@ -283,6 +304,7 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`oradba_parser_init`](environment.md#oradba-parser-init) - Environment Management
 - [`oradba_product_needs_client`](environment.md#oradba-product-needs-client) - Environment Management
 - [`oradba_product_needs_java`](environment.md#oradba-product-needs-java) - Environment Management
+- [`oradba_read_password`](database.md#oradba-read-password) - Database Operations
 - [`oradba_registry_discover_all`](registry.md#oradba-registry-discover-all) - Registry API
 - [`oradba_registry_get_all`](registry.md#oradba-registry-get-all) - Registry API
 - [`oradba_registry_get_by_name`](registry.md#oradba-registry-get-by-name) - Registry API
@@ -293,10 +315,14 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`oradba_registry_validate`](registry.md#oradba-registry-validate) - Registry API
 - [`oradba_resolve_client_home`](environment.md#oradba-resolve-client-home) - Environment Management
 - [`oradba_resolve_java_home`](environment.md#oradba-resolve-java-home) - Environment Management
+- [`oradba_resolve_log_file`](common.md#oradba-resolve-log-file) - Core Utilities
 - [`oradba_set_asm_environment`](environment.md#oradba-set-asm-environment) - Environment Management
 - [`oradba_set_lib_path`](environment.md#oradba-set-lib-path) - Environment Management
 - [`oradba_set_oracle_vars`](environment.md#oradba-set-oracle-vars) - Environment Management
 - [`oradba_set_product_environment`](environment.md#oradba-set-product-environment) - Environment Management
+- [`oradba_set_sid_env`](database.md#oradba-set-sid-env) - Database Operations
+- [`oradba_sql_error`](database.md#oradba-sql-error) - Database Operations
+- [`oradba_sql_sysdba`](database.md#oradba-sql-sysdba) - Database Operations
 - [`oradba_store_file_signature`](environment.md#oradba-store-file-signature) - Environment Management
 - [`oradba_tnsping`](aliases.md#oradba-tnsping) - Alias Management
 - [`oradba_validate_config_file`](environment.md#oradba-validate-config-file) - Environment Management
@@ -309,6 +335,9 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`parse_args`](scripts.md#parse-args) - Scripts and Commands
 - [`parse_args`](scripts.md#parse-args) - Scripts and Commands
 - [`parse_arguments`](scripts.md#parse-arguments) - Scripts and Commands
+- [`parse_arguments`](scripts.md#parse-arguments) - Scripts and Commands
+- [`parse_arguments`](scripts.md#parse-arguments) - Scripts and Commands
+- [`parse_bool`](scripts.md#parse-bool) - Scripts and Commands
 - [`parse_extension_metadata`](extensions.md#parse-extension-metadata) - Extension System
 - [`parse_oracle_home`](scripts.md#parse-oracle-home) - Scripts and Commands
 - [`parse_oratab`](scripts.md#parse-oratab) - Scripts and Commands
@@ -486,6 +515,8 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`plugin_validate_home`](plugins.md#plugin-validate-home) - Plugin Interface
 - [`plugin_validate_home`](plugins.md#plugin-validate-home) - Plugin Interface
 - [`plugin_validate_home`](plugins.md#plugin-validate-home) - Plugin Interface
+- [`post_config`](scripts.md#post-config) - Scripts and Commands
+- [`prepare_dbt`](scripts.md#prepare-dbt) - Scripts and Commands
 - [`preserve_runtime_files`](scripts.md#preserve-runtime-files) - Scripts and Commands
 - [`print_message`](scripts.md#print-message) - Scripts and Commands
 - [`process_template`](scripts.md#process-template) - Scripts and Commands
@@ -501,21 +532,31 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`remove_home`](scripts.md#remove-home) - Scripts and Commands
 - [`resolve_datasafe_env`](scripts.md#resolve-datasafe-env) - Scripts and Commands
 - [`resolve_default_tns_admin`](scripts.md#resolve-default-tns-admin) - Scripts and Commands
+- [`resolve_oracle_base`](scripts.md#resolve-oracle-base) - Scripts and Commands
+- [`resolve_oracle_base`](scripts.md#resolve-oracle-base) - Scripts and Commands
 - [`resolve_oracle_home_name`](scripts.md#resolve-oracle-home-name) - Scripts and Commands
+- [`resolve_profile_home`](scripts.md#resolve-profile-home) - Scripts and Commands
+- [`resolve_sha256_cmd`](scripts.md#resolve-sha256-cmd) - Scripts and Commands
 - [`restore_from_backup`](scripts.md#restore-from-backup) - Scripts and Commands
 - [`restore_runtime_files`](scripts.md#restore-runtime-files) - Scripts and Commands
 - [`run_as_oracle`](scripts.md#run-as-oracle) - Scripts and Commands
+- [`run_clone`](scripts.md#run-clone) - Scripts and Commands
 - [`run_dbca`](scripts.md#run-dbca) - Scripts and Commands
 - [`run_monitor`](scripts.md#run-monitor) - Scripts and Commands
 - [`run_preflight_checks`](scripts.md#run-preflight-checks) - Scripts and Commands
+- [`run_prereq`](scripts.md#run-prereq) - Scripts and Commands
+- [`run_rman`](scripts.md#run-rman) - Scripts and Commands
 - [`run_user`](scripts.md#run-user) - Scripts and Commands
 - [`safe_alias`](common.md#safe-alias) - Core Utilities
 - [`sanitize_sensitive_data`](common.md#sanitize-sensitive-data) - Core Utilities
 - [`search_wallet`](scripts.md#search-wallet) - Scripts and Commands
 - [`send_notification`](scripts.md#send-notification) - Scripts and Commands
+- [`set_environment`](scripts.md#set-environment) - Scripts and Commands
+- [`set_environment`](scripts.md#set-environment) - Scripts and Commands
 - [`set_install_info`](scripts.md#set-install-info) - Scripts and Commands
 - [`set_listener_env`](scripts.md#set-listener-env) - Scripts and Commands
 - [`set_oracle_home_environment`](common.md#set-oracle-home-environment) - Core Utilities
+- [`set_prefix_ownership`](scripts.md#set-prefix-ownership) - Scripts and Commands
 - [`setup_all_tns_admin`](scripts.md#setup-all-tns-admin) - Scripts and Commands
 - [`setup_connector_environment`](scripts.md#setup-connector-environment) - Scripts and Commands
 - [`setup_tns_admin`](scripts.md#setup-tns-admin) - Scripts and Commands
@@ -530,6 +571,7 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`show_extension_info`](extensions.md#show-extension-info) - Extension System
 - [`show_home`](scripts.md#show-home) - Scripts and Commands
 - [`show_installed_extensions`](scripts.md#show-installed-extensions) - Scripts and Commands
+- [`show_inventory`](scripts.md#show-inventory) - Scripts and Commands
 - [`show_main_help`](scripts.md#show-main-help) - Scripts and Commands
 - [`show_online_help`](scripts.md#show-online-help) - Scripts and Commands
 - [`show_oracle_home_status`](scripts.md#show-oracle-home-status) - Scripts and Commands
@@ -593,6 +635,8 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`usage`](scripts.md#usage) - Scripts and Commands
 - [`usage`](scripts.md#usage) - Scripts and Commands
 - [`usage`](scripts.md#usage) - Scripts and Commands
+- [`usage`](scripts.md#usage) - Scripts and Commands
+- [`usage`](scripts.md#usage) - Scripts and Commands
 - [`validate_arguments`](scripts.md#validate-arguments) - Scripts and Commands
 - [`validate_config`](scripts.md#validate-config) - Scripts and Commands
 - [`validate_directory`](common.md#validate-directory) - Core Utilities
@@ -603,7 +647,9 @@ Alphabetical index of all OraDBA functions with links to detailed documentation.
 - [`validate_homes`](scripts.md#validate-homes) - Scripts and Commands
 - [`validate_prerequisites`](scripts.md#validate-prerequisites) - Scripts and Commands
 - [`validate_write_permissions`](scripts.md#validate-write-permissions) - Scripts and Commands
+- [`verify_open`](scripts.md#verify-open) - Scripts and Commands
 - [`verify_oracle_env`](common.md#verify-oracle-env) - Core Utilities
+- [`verify_registry`](scripts.md#verify-registry) - Scripts and Commands
 - [`version`](scripts.md#version) - Scripts and Commands
 - [`version_compare`](scripts.md#version-compare) - Scripts and Commands
 - [`version_compare`](scripts.md#version-compare) - Scripts and Commands
