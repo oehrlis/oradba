@@ -3,7 +3,30 @@
 > The single checkbox file for this repo. Execution lives here; `~/notes/projects/oradba.md`
 > keeps only the coordination view. Status syntax: `[ ]` open, `[-]` in progress, `[x]` done.
 
-Stand: 2026-08-28 (Session "Boot-Pfad-Gates schliessen", v1.0.5)
+Stand: 2026-12-02 (Session oradba-1, DB lifecycle v1.2.0)
+
+## DB lifecycle building blocks - v1.2.0 (2026-12-02, session oradba-1)
+
+Brief: `~/notes/prompts/oradba-db-lifecycle.md`, ordered by oradba-labs-1 (labs-M1, oradba-docker).
+Decisions 2026-12-02: PRs with self-merge; clone in v1.2.0 with live test and a documented backup
+method; `--components` default `minimal`; live tests in own throw-away containers.
+
+- [x] Step 0: PR #235 rebased after v1.1.3 had landed, renumbered 1.1.4, replaced by #237
+      (force push denied), merged, tag v1.1.4
+- [x] `oradba_dbca.sh --template-type dbt|seed|clone`, `--components`, `--password-file|stdin`,
+      Oracle image env names, `--post-config`, version from `oraversion`
+- [x] `oradba_dbclone.sh backup|duplicate`, documented in `src/doc/db-lifecycle.md`
+- [x] `oradba_datapatch.sh --check|--apply`, exit codes 0-5, major change refused
+- [x] `oradba_dbctl.sh status --check` (0/1/2/3/4/5), start from MOUNTED/STARTED
+- [x] bats `tests/test_db_lifecycle.bats` (43), docs, CHANGELOG, release notes
+- [x] Live runs: see release notes v1.2.0 "Verified" (19.19, 19.27, 26ai Free)
+- [x] Simplify findings fixed in this release (Stefan 2026-12-03): shared helpers in
+      `lib/oradba_db_lifecycle.sh` (`oradba_sql_sysdba` with a fixed exit code instead of
+      `SQL.SQLCODE`, `oradba_read_password`, `oradba_set_sid_env`), live runs repeated on it
+- [ ] 19.27 home (trivadis/ora_db:19.27.0.0): `rdbms/admin/dbmsdg.sql` holds DBMS_DISKGROUP, dbt create ends
+      CATPROC INVALID - check against MOS and against a home built by odb_autoupgrade [P2]
+- [ ] Follow-up: `src/doc/api/*.md` is stale against the code; `make docs-api` also pulls an MD049
+      error from the `oradba_install.sh` header - regenerate and fix in its own commit [P3]
 
 ## Done in this session
 
@@ -62,6 +85,12 @@ existing lessons produced **two FAIL**, both live defects:
       systemd units, AutoUpgrade cfg and verification SQL? Couples to E2 in
       `~/notes/areas/oci-labs.md`. Deliberately untouched - must not be decided
       alongside bugfixes [P2]
+  - Stand 2026-12-02 (v1.2.0): for **dbca templates and the DB lifecycle** the answer is
+    de facto yes - decision Stefan 2026-12-02 "in oradba-Core, keine eigene Extension".
+    `templates/dbca/<release>/dbt/` (from oradba_init `New_Database.dbt`), `oradba_dbca.sh
+    --template-type`, `oradba_datapatch.sh` (classification taken over from oci-labs
+    `verify.yml:179-207`), `oradba_dbclone.sh`. oci-labs `dbca.rsp.j2` (TODO there) can call
+    `oradba_dbca.sh` instead. Still open: sqlnet, systemd units, AutoUpgrade cfg, verification SQL
 - [ ] **Phase 0 repo boundaries**: which repos stay separate, what gets merged.
       Own decision round [P3]
 
