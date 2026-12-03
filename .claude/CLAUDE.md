@@ -26,7 +26,9 @@ library patterns, and common shell infrastructure before creating anything new.
 - `make test-docker` — full Docker integration tests (~10 min); use for releases
   or manual runs, not every commit; results in `tests/results/`
 
-## Known Open Issues
+## Config Loading
 
-- **#180** — Config loader requires `[SECTION]` headers; shipped configs use
-  plain shell exports. Tests check variable presence as workaround.
+- Shell config files without `[SECTION]` headers (`oradba_core.conf`, `oradba_standard.conf`,
+  `sid.*.conf`) are sourced whole by `load_config`. `oradba_apply_config_section` applies only
+  sectioned files and skips the others - never treat a sectionless file as `[DEFAULT]`: the
+  line-wise loader would run exports inside `if` blocks unconditionally (#180, closed in v1.2.2)

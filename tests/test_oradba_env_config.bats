@@ -451,3 +451,47 @@ EOF
     rm -f "${ORADBA_BASE}/etc/oradba_local.conf"
     rm -rf "${ORADBA_BASE}/etc/sid"
 }
+
+# ------------------------------------------------------------------------------
+# #180: files without [SECTION] headers are shell files, sourced whole by
+# load_config - the section loader must not apply them line by line
+# ------------------------------------------------------------------------------
+@test "apply_config_section: file without sections is skipped, conditional export does not leak (#180)" {
+    cat > "${TEST_DIR}/plain.conf" <<'EOF'
+# shell-style config as shipped (oradba_standard.conf)
+if [[ "never" == "true" ]]; then
+    export TEST_VAR="leaked"
+fi
+EOF
+    unset TEST_VAR
+    oradba_apply_config_section "${TEST_DIR}/plain.conf" "DEFAULT"
+    [ -z "${TEST_VAR:-}" ]
+}
+
+@test "apply_config_section: file without sections returns 0 and names itself in debug (#180)" {
+    printf 'export TEST_VAR="x"\n' > "${TEST_DIR}/plain.conf"
+    ORADBA_DEBUG=true run oradba_apply_config_section "${TEST_DIR}/plain.conf" "DEFAULT"
+    [ "$status" -eq 0 ]
+    # shellcheck disable=SC2076 # literal match, [SECTION] is not a character class
+    [[ "$output" =~ "plain.conf has no [SECTION] headers" ]]
+}
+
+@test "apply_config_section: sectioned file still applies DEFAULT and product section (#180)" {
+    cat > "${TEST_DIR}/sect.conf" <<'EOF'
+[DEFAULT]
+export TEST_VAR="default"
+[RDBMS]
+export TEST_ALIAS="rdbms"
+EOF
+    unset TEST_VAR TEST_ALIAS
+    oradba_apply_config_section "${TEST_DIR}/sect.conf" "DEFAULT"
+    oradba_apply_config_section "${TEST_DIR}/sect.conf" "RDBMS"
+    [ "${TEST_VAR}" = "default" ]
+    [ "${TEST_ALIAS}" = "rdbms" ]
+}
+
+@test "apply_config_section: shipped oradba_standard.conf is not applied per section (#180)" {
+    local before="${PATH}"
+    oradba_apply_config_section "${ORADBA_BASE}/etc/oradba_standard.conf" "DEFAULT"
+    [ "${PATH}" = "${before}" ]
+}
