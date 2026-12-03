@@ -151,10 +151,15 @@ integrity checks. This is useful for:
 - One pattern per line
 - Lines starting with `#` are comments
 - Empty lines are ignored
+- Each pattern is matched against the path relative to the extension root, from start to end
 - Glob patterns supported:
-  - `*` - matches any characters within a filename/directory
-  - `?` - matches exactly one character
-  - Patterns ending with `/` match directory contents
+  - `*` - matches any characters **including `/`**, so it crosses directory boundaries:
+    `*.key` excludes key files at any depth, `etc/*.env` also excludes `etc/groups/os.env`
+  - `?` - matches exactly one character (also `/`)
+  - Patterns ending with `/` match the contents of that directory at the extension root:
+    `tmp/` excludes `tmp/x`, not `sub/tmp/x`
+- To exclude files in one directory only, name them explicitly (`etc/autoupgrade.env`) - a
+  pattern cannot stop at a directory boundary (#236)
 
 **Example `.checksumignore`**:
 

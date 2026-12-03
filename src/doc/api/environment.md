@@ -132,7 +132,15 @@ Apply configuration from a specific section in config file
 - $1 - Config file path
 - $2 - Section name (DEFAULT|RDBMS|CLIENT|ICLIENT|GRID|ASM|DATASAFE|OUD|WLS)
 
-**Returns:** 0 on success, 1 if file not found
+**Returns:** 0 on success (also for a file without sections), 1 if file not found
+
+!!! info "Notes"
+    Only files with [SECTION] headers are applied here. A file without
+    any header (oradba_core.conf, oradba_standard.conf, sid.*.conf as
+    shipped) is a shell file: load_config() in oradba_common.sh sources
+    it whole, with its if-blocks and functions. Reading it again here
+    line by line would run conditional exports unconditionally, so it
+    is skipped with a DEBUG message naming the file (#180).
 
 ---
 

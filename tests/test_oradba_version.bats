@@ -408,6 +408,23 @@ load_checksum_exclusions() {
     [[ "$output" == $'bin/tool.sh\netc/tool.conf' ]]
 }
 
+@test "get_checksum_exclusions: documented semantics - * crosses /, patterns anchored at the root (#236)" {
+    load_checksum_exclusions
+    local ext_dir="${TEST_INSTALL_DIR}/ext236"
+    mkdir -p "$ext_dir"
+    printf '%s\n' 'etc/*.env' '*.key' 'tmp/' > "${ext_dir}/.checksumignore"
+
+    local exclusions
+    exclusions=$(get_checksum_exclusions "$ext_dir")
+    printf '%s\n' 'h1  etc/a.env' 'h2  etc/groups/os-fixed-gid.env' 'h3  root.key' \
+        'h4  sub/dir/deep.key' 'h5  tmp/x' 'h6  sub/tmp/x' 'h7  bin/tool.sh' > "${ext_dir}/sums"
+    run awk "!(${exclusions}) {print \$2}" "${ext_dir}/sums"
+    [[ "$status" -eq 0 ]]
+    # * matches across directories (etc/groups/..., sub/dir/deep.key);
+    # a directory pattern only matches that directory at the extension root
+    [[ "$output" == $'sub/tmp/x\nbin/tool.sh' ]]
+}
+
 @test "get_checksum_exclusions keeps default exclusions without ignore file" {
     load_checksum_exclusions
     local exclusions

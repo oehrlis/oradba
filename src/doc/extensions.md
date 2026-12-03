@@ -581,10 +581,15 @@ and `log/` (log directory).
 
 Pattern syntax:
 
-- One pattern per line, `#` for comments
-- `*` matches any characters: `*.log`, `data/*.cache`
-- `?` matches one character: `file?.txt`
-- Patterns ending with `/` match directories: `tmp/`, `keystore/`
+- One pattern per line, `#` for comments; a pattern is matched against the whole path relative
+  to the extension root
+- `*` matches any characters **including `/`**: `*.log` excludes log files at any depth,
+  `data/*.cache` also excludes `data/sub/x.cache`
+- `?` matches one character (also `/`): `file?.txt`
+- Patterns ending with `/` match a directory at the extension root: `tmp/`, `keystore/` (not
+  `sub/tmp/`)
+- A pattern cannot stop at a directory boundary - to exclude a file in one directory only, name
+  it explicitly
 
 Common patterns:
 

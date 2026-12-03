@@ -377,6 +377,23 @@ $ source oraenv.sh FREE
 # 5. sid.FREE.conf (FREE-specific settings)
 ```
 
+### Shell Files and Sectioned Files
+
+OraDBA reads two kinds of configuration files:
+
+- **Shell files** - `oradba_core.conf`, `oradba_standard.conf`, `oradba_customer.conf`,
+  `sid._DEFAULT_.conf` and `sid.<SID>.conf` as shipped. They have no `[SECTION]` headers.
+  `load_config` sources each of them whole, so `if` blocks, functions and command
+  substitutions work as in any shell script.
+- **Sectioned files** - files with `[DEFAULT]`, `[RDBMS]`, `[CLIENT]` and similar headers, like
+  `templates/etc/oradba_environment.conf.template`. When the environment is built for a
+  product, the `[DEFAULT]` section and the product's section are applied line by line: only
+  `export`, `alias` and `NAME=value` lines, no shell logic.
+
+A file without any `[SECTION]` header is never applied line by line - it is a shell file and has
+been sourced already. Reading it again per line would run an `export` inside an `if` block
+unconditionally. With `ORADBA_DEBUG=true` the loader names each such file it skips.
+
 ### Debug Configuration Loading
 
 Enable debug mode to see detailed information about configuration loading and SID creation:
