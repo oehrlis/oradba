@@ -16,6 +16,8 @@
 
 # shellcheck disable=SC1091,SC2030,SC2031,SC2314,SC2315
 
+load helpers/function_body
+
 setup() {
     # Load test helpers
     TEST_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
@@ -534,17 +536,11 @@ EOF
 
 @test "migrated functions use get_extension_property internally" {
     # Verify by checking the functions call get_extension_property
-    run grep -A 5 "^get_extension_name()" "${ORADBA_SRC_BASE}/lib/extensions.sh"
-    [ "$status" -eq 0 ]
-    [[ "$output" =~ "get_extension_property" ]]
+    function_body "${ORADBA_SRC_BASE}/lib/extensions.sh" get_extension_name | grep -q "get_extension_property "
     
-    run grep -A 5 "^get_extension_version()" "${ORADBA_SRC_BASE}/lib/extensions.sh"
-    [ "$status" -eq 0 ]
-    [[ "$output" =~ "get_extension_property" ]]
+    function_body "${ORADBA_SRC_BASE}/lib/extensions.sh" get_extension_version | grep -q "get_extension_property "
     
-    run grep -A 5 "^get_extension_priority()" "${ORADBA_SRC_BASE}/lib/extensions.sh"
-    [ "$status" -eq 0 ]
-    [[ "$output" =~ "get_extension_property" ]]
+    function_body "${ORADBA_SRC_BASE}/lib/extensions.sh" get_extension_priority | grep -q "get_extension_property "
 }
 
 # ==============================================================================

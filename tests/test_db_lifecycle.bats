@@ -562,8 +562,10 @@ EOF
     [ "$status" -eq 0 ]
 }
 
-@test "no shell script exits sqlplus with SQL.SQLCODE (exit code modulo 256)" {
-    run grep -rln 'EXIT SQL\.SQLCODE' "${PROJECT_ROOT}/src/bin" "${PROJECT_ROOT}/src/lib" --include='*.sh'
+@test "no script or SQL file exits sqlplus with SQL.SQLCODE (exit code modulo 256)" {
+    # ORA-01536 (6 x 256) would exit 0 - a failed run reads as success
+    run grep -rln 'EXIT SQL\.SQLCODE' "${PROJECT_ROOT}/src/bin" "${PROJECT_ROOT}/src/lib" "${PROJECT_ROOT}/src/sql" \
+        --include='*.sh' --include='*.sql'
     [ "$status" -eq 1 ]
     [ -z "$output" ]
 }

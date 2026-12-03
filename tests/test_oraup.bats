@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# shellcheck disable=SC1091,SC2030,SC2031  # Modifications in BATS @test functions are isolated by design
+# shellcheck disable=SC1091,SC2016,SC2030,SC2031  # BATS @test changes are isolated; SC2016: literal source patterns
 # ------------------------------------------------------------------------------
 # OraDBA - Oracle Database Administration Toolset
 # ------------------------------------------------------------------------------
@@ -11,6 +11,8 @@
 # Purpose....: BATS tests for oraup.sh
 # Notes......: Tests database status detection and Oracle version support
 # ------------------------------------------------------------------------------
+
+load helpers/function_body
 
 # Setup - runs before each test
 setup() {
@@ -117,19 +119,23 @@ setup() {
 # ------------------------------------------------------------------------------
 
 @test "oraup.sh converts SID to lowercase for ora_pmon matching" {
-    grep -A 5 "get_db_status()" "${ORAUP_SCRIPT}" | grep -q "sid_lower="
-    grep -A 5 "get_db_status()" "${ORAUP_SCRIPT}" | grep -q ",,"
+    function_body "${ORAUP_SCRIPT}" get_db_status | grep -qF 'local sid_lower="${sid,,}"'
 }
 
 @test "oraup.sh uses extended regex for dual pattern matching" {
     # Should use grep -E with alternation pattern
-    grep "get_db_status" -A 10 "${ORAUP_SCRIPT}" | grep -q "grep -E.*|"
+    # Every pmon check in get_db_status (cached list and ps -ef fallback)
+    local body
+    body=$(function_body "${ORAUP_SCRIPT}" get_db_status)
+    [ "$(grep -c 'grep -E "(db_pmon_.*|ora_pmon_.*)"' <<< "$body")" -eq 2 ]
 }
 
 @test "oraup.sh checks both uppercase and lowercase SID patterns" {
     # Verify the pattern includes both ${sid} and ${sid_lower}
-    grep "get_db_status" -A 10 "${ORAUP_SCRIPT}" | grep "grep -E" | grep -q "\${sid}"
-    grep "get_db_status" -A 10 "${ORAUP_SCRIPT}" | grep "grep -E" | grep -q "\${sid_lower}"
+    # Both pmon checks (cached list and ps -ef fallback) use the same pattern
+    local body
+    body=$(function_body "${ORAUP_SCRIPT}" get_db_status)
+    [ "$(grep -cF 'grep -E "(db_pmon_${sid}|ora_pmon_${sid_lower})"' <<< "$body")" -eq 2 ]
 }
 
 # ------------------------------------------------------------------------------
@@ -188,7 +194,10 @@ setup() {
 
 @test "oraup.sh get_db_status accepts cached process list" {
     # Verify that get_db_status can use cached process list as second argument
-    grep -A 10 "get_db_status()" "${ORAUP_SCRIPT}" | grep -q "process_list"
+    local body
+    body=$(function_body "${ORAUP_SCRIPT}" get_db_status)
+    grep -qF 'local process_list="${2:-}"' <<< "$body"
+    grep -qF '<<< "$process_list" | grep -E' <<< "$body"
 }
 
 @test "oraup.sh implements parallel DataSafe status checks" {
@@ -206,7 +215,12 @@ setup() {
 
 @test "oraup.sh uses cached process list for listeners" {
     # Verify that listener checks use cached process list instead of ps -ef
-    grep -A 5 "Check if any database listeners" "${ORAUP_SCRIPT}" | grep -q "process_list"
+    # The statement right after the comment must read tnslsnr from the cached
+    # list, and no listener check may call ps -ef
+    awk '/Check if any database listeners/ { getline; print; exit }' "${ORAUP_SCRIPT}" | \
+        grep -qF 'grep "[t]nslsnr" <<< "$process_list"'
+    run grep -E 'ps -ef.*tnslsnr' "${ORAUP_SCRIPT}"
+    [ "$status" -ne 0 ]
 }
 
 @test "datasafe_plugin.sh determines status via a listening port" {
