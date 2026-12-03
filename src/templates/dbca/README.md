@@ -20,13 +20,19 @@ src/templates/dbca/
 │   ├── dbca_19c_pluggable.rsp        # Pluggable database (PDB)
 │   ├── dbca_19c_dev.rsp              # Development environment
 │   ├── dbca_19c_rac.rsp              # RAC database
-│   └── dbca_19c_dataguard.rsp        # Data Guard ready
+│   ├── dbca_19c_dataguard.rsp        # Data Guard ready
+│   └── dbt/
+│       ├── oradba_19c.dbt            # Template without seed (--template-type dbt)
+│       └── dbca_19c_dbt.rsp          # Response file for it
 ├── 26ai/
 │   ├── dbca_26ai_general.rsp         # General purpose 26ai
 │   ├── dbca_26ai_container.rsp       # Container database (CDB)
 │   ├── dbca_26ai_pluggable.rsp       # Pluggable database (PDB)
 │   ├── dbca_26ai_dev.rsp             # Development environment
-│   └── dbca_26ai_free.rsp            # Oracle 26ai Free edition
+│   ├── dbca_26ai_free.rsp            # Oracle 26ai Free edition
+│   └── dbt/
+│       ├── oradba_26ai.dbt           # Template without seed (--template-type dbt)
+│       └── dbca_26ai_dbt.rsp         # Response file for it
 └── custom/
     └── .gitkeep                       # User custom templates
 ```
@@ -53,6 +59,15 @@ src/templates/dbca/
 | **pluggable** | `dbca_26ai_pluggable.rsp` | Create new pluggable database (PDB) in existing CDB      |
 | **dev**       | `dbca_26ai_dev.rsp`       | Development database with relaxed settings               |
 | **free**      | `dbca_26ai_free.rsp`      | Oracle 26ai Free edition (2GB RAM, 12GB data limits)     |
+
+## Template Without Seed
+
+`oradba_dbca.sh --template-type dbt` creates the database with `CREATE DATABASE` and the
+catalog scripts instead of restoring a seed. The `dbt/` templates derive from `New_Database.dbt`
+of [oradba_init](https://github.com/oehrlis/oradba_init); every option is off there and the
+component profile (`--components minimal|security|full`, default `minimal`) switches them on
+through `dbOptions`. The placeholders `DATA_DIR` and `FRA_DIR` (in double braces) set the file
+locations, so any `ORACLE_BASE` layout works. See [Database Lifecycle](../../doc/db-lifecycle.md).
 
 ## Usage
 

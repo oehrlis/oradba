@@ -12,7 +12,7 @@ product-specific service management for databases, Data Safe connectors, and oth
 
 The service management toolkit consists of three main scripts and a root wrapper:
 
-- **oradba_dbctl.sh**: Database instance control (start/stop/restart/status)
+- **oradba_dbctl.sh**: Database instance control (start/stop/restart/status, health probe)
 - **oradba_lsnrctl.sh**: Listener control (start/stop/restart/status)
 - **oradba_services.sh**: Orchestrates both databases and listeners
 - **oradba_services_root.sh**: Root wrapper for systemd/init.d integration
@@ -62,12 +62,13 @@ orastatus       # Show all service status
 oradba_dbctl.sh {start|stop|restart|status} [OPTIONS] [SID1 SID2 ...]
 ```
 
-| Option | Long Form           | Description                            |
-|--------|---------------------|----------------------------------------|
-| `-f`   | `--force`           | Skip confirmation prompts              |
-| `-t`   | `--timeout SECONDS` | Shutdown timeout (default: 180)        |
-| `-p`   | `--open-pdbs`       | Explicitly open all PDBs after startup |
-| `-h`   | `--help`            | Show help message                      |
+| Option | Long Form           | Description                                                  |
+|--------|---------------------|--------------------------------------------------------------|
+| `-f`   | `--force`           | Skip confirmation prompts                                    |
+| `-t`   | `--timeout SECONDS` | Shutdown timeout (default: 180)                              |
+| `-p`   | `--open-pdbs`       | Explicitly open all PDBs after startup                       |
+| `-c`   | `--check`           | With `status` and one SID: health probe, result as exit code |
+| `-h`   | `--help`            | Show help message                                            |
 
 ### Key Examples
 
@@ -89,6 +90,35 @@ oradba_dbctl.sh stop --force
 
 # Check status
 oradba_dbctl.sh status
+
+# Health probe for a container healthcheck or monitoring (exit code)
+oradba_dbctl.sh status --check CDB19
+```
+
+### Health Probe
+
+`status --check <SID>` prints one line and returns the exit codes of Oracle's
+`checkDBStatus.sh` from the database container images. It connects with OS authentication
+(`/ as sysdba`), needs no password and no `OPS$oracle` account, and writes no banner, so it can
+run every 30 seconds.
+
+| Exit code | Meaning                                                                                                                      |
+|-----------|------------------------------------------------------------------------------------------------------------------------------|
+| 0         | Healthy: PRIMARY or SNAPSHOT STANDBY READ WRITE with all PDBs READ WRITE, PHYSICAL STANDBY READ ONLY with all PDBs READ ONLY |
+| 1         | Database role other than PRIMARY, PHYSICAL STANDBY or SNAPSHOT STANDBY                                                       |
+| 2         | Not open as the role requires, or instance only STARTED (NOMOUNT)                                                            |
+| 3         | sqlplus error: instance down, no connection, no Oracle environment                                                           |
+| 5         | Instance MOUNTED or a PDB MOUNTED                                                                                            |
+| 64        | Invalid call: `--check` without `status` or without exactly one SID                                                          |
+
+Two points are stricter than Oracle's script: every PDB must be open as the role requires (Oracle
+accepts one READ WRITE PDB), and NOMOUNT returns 2. Exit code 4 is the Data Guard observer check
+of Oracle's script and is not used.
+
+```bash
+$ oradba_dbctl.sh status --check FREE; echo $?
+FREE: OPEN READ WRITE PRIMARY (PDBs not READ WRITE: 0)
+0
 ```
 
 ### Behavior
@@ -98,9 +128,10 @@ oradba_dbctl.sh status
 1. Checks oratab for databases with `:Y` flag (unless explicit SIDs provided)
 2. For each database:
    - Sources environment via oraenv.sh
-   - Checks if already running
-   - Executes `STARTUP;`
-   - Optionally opens PDBs with `ALTER PLUGGABLE DATABASE ALL OPEN;`
+   - Checks the instance state: OPEN is left as it is, MOUNTED gets `ALTER DATABASE OPEN;`,
+     STARTED (NOMOUNT) gets `ALTER DATABASE MOUNT;` and `OPEN`, an idle instance `STARTUP;`
+   - Optionally opens PDBs with `ALTER PLUGGABLE DATABASE ALL OPEN;` - with `-p` also when the
+     instance was already open (PDBs left MOUNTED after a crash)
 
 **Shutdown:**
 

@@ -125,6 +125,7 @@ nav:
 
   - Operations:
     - Service and Log Operations: operations.md
+    - Database Lifecycle: db-lifecycle.md
     - SQL*Net Configuration: sqlnet-config.md
     - Troubleshooting: troubleshooting.md
 
