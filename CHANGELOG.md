@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-03
+
+### Fixed
+
+- `oradba_rman.sh --parallel gnu` never worked with GNU parallel installed: its jobs run in new shells that only
+  saw three exported functions, failed with "oradba_log: command not found", and every SID was reported as failed.
+  The CI skip called it "intermittent". Every function and the `OPT_`/`RMAN_`/`ORADBA_`/`ORACLE_` globals are now
+  exported (not `RMAN_CATALOG` or names with PASS/PWD/SECRET/TOKEN), bash is the job shell. 20 of 20 runs green
+  with GNU parallel 20260922 as root and as a user (before: 0 of 20); a stub test covers it in CI.
+- `oraenv.sh`: the checks after `_oraenv_parse_args` and `_oraenv_find_oratab` read the status of the profiler
+  mark in between - a failed argument parse went unnoticed and the "no oratab - no-Oracle mode" branch never ran.
+- Status captures that never saw a failure under `set -e` (the failing command aborted first): 20 bare `var=$?` /
+  `local var=$?` lines and 11 `if [[ $? -ne 0 ]]` checks in 17 scripts and libraries, among them
+  `oradba_version.sh` (the integrity summary was skipped when the extension check failed), `oradba_lsnrctl.sh`,
+  `execute_db_query`, the plugin executor, the installer profile update and the `oradba_rman.sh` template step.
+  Now `cmd || rc=$?`; two tests keep both forms out of `src/bin` and `src/lib`.
+- SQL scripts in `src/sql/` (8) end with `WHENEVER SQLERROR EXIT FAILURE` instead of `SQL.SQLCODE` - ORA-01536 (6 x
+  256) would have exited 0, e.g. a schema creation that hit a quota.
+
+### Changed
+
+- All 59 shell scripts below `src/bin`, `src/lib` and `scripts/` are formatted with shfmt (25 were not) and the CI
+  format gate covers all of them instead of a hand-maintained list.
+- Tests: 30 fixed-window `grep -A <N>` assertions replaced by `tests/helpers/function_body.bash` (`function_body`,
+  `if_block`); several of them could not fail. `doc/development.md` describes the three test levels.
+- `CLAUDE.md`: asset home - text assets in oradba, AutoUpgrade config in odb_autoupgrade, no binary images or
+  database copies in the repo, no new extensions.
+
 ## [1.2.2] - 2026-12-03
 
 ### Fixed

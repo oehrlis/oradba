@@ -53,6 +53,15 @@ creating anything new.
   sectioned files and skips the others - never treat a sectionless file as `[DEFAULT]`: the
   line-wise loader would run exports inside `if` blocks unconditionally (#180, closed in v1.2.2)
 
+## Asset Home (decision 2026-12-03)
+
+- oradba holds the text assets: response files and dbca templates (`src/templates/dbca/`),
+  sqlnet and systemd templates in their `src/templates/` folders, SQL in `src/sql/`
+- AutoUpgrade configuration belongs to odb_autoupgrade
+- No images, zip files or full database copies in the repo - seed templates and RMAN backups for
+  clones live outside (orarepo bucket, a mount below `/opt/oracle/templates`)
+- No new extensions; only odb_datasafe, odb_autoupgrade and odb_extras
+
 ## Release Tagging
 
 - `doc/releases/v<VERSION>.md` must exist before tagging with `git tag v<VERSION>`
