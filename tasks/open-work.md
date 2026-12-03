@@ -25,8 +25,16 @@ method; `--components` default `minimal`; live tests in own throw-away container
       `SQL.SQLCODE`, `oradba_read_password`, `oradba_set_sid_env`), live runs repeated on it
 - [ ] 19.27 home (trivadis/ora_db:19.27.0.0): `rdbms/admin/dbmsdg.sql` holds DBMS_DISKGROUP, dbt create ends
       CATPROC INVALID - check against MOS and against a home built by odb_autoupgrade [P2]
-- [ ] Follow-up: `src/doc/api/*.md` is stale against the code; `make docs-api` also pulls an MD049
-      error from the `oradba_install.sh` header - regenerate and fix in its own commit [P3]
+- [x] API reference regenerated, MD049 source in the `oradba_install.sh` header fixed, lifecycle lib
+      mapped to Database Operations, version from `VERSION` (v1.2.1)
+- [x] `SQL.SQLCODE` exits in `oradba_dbctl.sh` start, `oraup.sh`, `oradba_database_discovery.sh`
+      replaced by `EXIT FAILURE`, regression test (v1.2.1)
+- [ ] `src/sql/*.sql` (6 scripts, e.g. `odb_svc_service_trigger_*.sql`, `util_schema_create_sys.sql`)
+      still end with `EXIT SQL.SQLCODE` - matters only when a shell evaluates the code; decide per
+      script [P3]
+- [ ] Untrack `tasks/` (rule claude-code 0.19.0 "Public Repos", request from ai-toolkit-1 2026-12-03):
+      `.gitignore` + `git rm -r --cached tasks .claude/aitk.toml` - wait for Stefan's decision on the
+      backup location of the folder (Forgejo worknotes repo / symlink) [P2]
 
 ## Done in this session
 
