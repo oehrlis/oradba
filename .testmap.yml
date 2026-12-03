@@ -119,6 +119,17 @@ mappings:
   src/bin/oradba_dbca.sh:
     - test_conventions_defaults.bats
     - test_oradba_dbca.bats
+    - test_db_lifecycle.bats
+
+  src/bin/oradba_dbclone.sh:
+    - test_db_lifecycle.bats
+
+  src/bin/oradba_datapatch.sh:
+    - test_db_lifecycle.bats
+
+  src/lib/oradba_db_lifecycle.sh:
+    - test_db_lifecycle.bats
+    - test_service_management.bats
   
   src/bin/oradba_dsctl.sh:
     - test_conventions_defaults.bats
@@ -258,6 +269,7 @@ mappings:
     - test_conventions_defaults.bats
     - test_service_management.bats
     - test_errexit_rc_capture.bats
+    - test_db_lifecycle.bats
   
   src/bin/oradba_lsnrctl.sh:
     - test_conventions_defaults.bats

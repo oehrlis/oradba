@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03
+
+### Added
+
+- `oradba_dbca.sh --template-type dbt|seed|clone`. `dbt` creates the database without a seed (`CREATE DATABASE`
+  plus catalog) from `templates/dbca/<release>/dbt/oradba_<release>.dbt`, derived from oradba_init
+  `New_Database.dbt`, for 19c and 26ai. `seed` is the previous behaviour and stays the default. `clone` calls
+  `oradba_dbclone.sh duplicate`.
+- `oradba_dbca.sh --components minimal|security|full` (default `minimal`) maps to dbca `dbOptions`: `security` adds
+  Label Security and Database Vault (installed, not configured), `full` also JVM, Text, Spatial, OLAP.
+- `oradba_dbca.sh --password-file FILE` and `--password-stdin` (container: `/run/secrets/oracle_pwd`); the Oracle
+  image environment names `ORACLE_PDB`, `ORACLE_CHARACTERSET`, `ENABLE_ARCHIVELOG`, `ENABLE_FORCE_LOGGING`,
+  `INIT_SGA_SIZE`, `INIT_PGA_SIZE` are read as defaults; `--archivelog`, `--force-logging`, `--sga`, `--pga`,
+  `--fra-size`, `--non-cdb`, `--post-config` (`local_listener=''`, PDB `SAVE STATE`, tnsnames aliases). The release
+  is detected from `oraversion` when `--version` is missing.
+- `oradba_dbclone.sh backup|duplicate`: RMAN backup of a source into one directory with `oradba_clone.info`, and a
+  new database with a new DBID from it (`DUPLICATE ... BACKUP LOCATION`), file names mapped with
+  `db_file_name_convert`, optional PDB rename. Refuses a non-empty target, an unmapped file, an existing SID and a
+  NOARCHIVELOG source without `--offline`.
+- `oradba_datapatch.sh --check|--apply`: home patches (`opatch lspatches`) against `DBA_REGISTRY_SQLPATCH`, verdict
+  from the `datapatch -prereq` installation queue, `--apply` runs `datapatch -verbose` and utlrp. Exit codes 0 done,
+  2 work left, 3 database not available, 4 major release change (refused), 5 failed or queue unreadable.
+  `OPATCH_*` directory objects left on the old home after a clone or home switch (ORA-20013 in datapatch) are
+  reported by `--check` and re-pointed by `--apply` (once, in CDB$ROOT); ORA-01804 gets a time zone hint.
+- `oradba_dbctl.sh status --check SID`: health probe with the exit codes of Oracle's `checkDBStatus.sh` - 0 healthy
+  (standby roles included), 1 other role, 2 not open as the role requires, 3 sqlplus error, 5 instance or PDB
+  MOUNTED; 64 invalid call. Stricter than Oracle: every PDB must be open, NOMOUNT is 2.
+- Documentation page "Database Lifecycle" (`src/doc/db-lifecycle.md`), including how to write the clone backup.
+- `tests/test_db_lifecycle.bats`: 43 tests with a fake Oracle Home (sqlplus, datapatch, opatch, rman stubs).
+
+### Changed
+
+- `oradba_dbctl.sh start` opens an instance in MOUNTED (`ALTER DATABASE OPEN`) or STARTED (`MOUNT`, `OPEN`) instead
+  of failing with ORA-01081; `-p` opens the PDBs also when the instance was already open.
+- `oradba_dbca.sh` checks after dbca that the instance is OPEN and every `DBA_REGISTRY` component VALID, and fails
+  otherwise: dbca reports success with CATPROC INVALID (seen on a 19.27 home, see release notes).
+  `--sys-password` / `--system-password` warn that the value shows in the process list.
+- `oradba_dbca.sh --dry-run` prints the rendered response file with masked passwords and no longer creates
+  directories or needs a dbca binary.
+
+### Fixed
+
+- `oradba_dbca.sh --dry-run` pointed to the generated response file, which the EXIT trap had already removed.
+- `oradba_dbca.sh`: an `&` in a password was replaced by the placeholder text (bash 5.2 `patsub_replacement`); the
+  replacement strings are quoted now.
+- `oradba_dbctl.sh start -p` always warned "Some PDBs may have failed to open": the check counted the READ ONLY
+  `PDB$SEED` and parsed sqlplus output with a heading.
+
 ## [1.1.4] - 2026-12-02
 
 ### Added

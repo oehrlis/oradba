@@ -1,0 +1,39 @@
+#-------------------------------------------------------------------------------
+# OraDBA - Oracle Database Infrastructure and Security, 5630 Muri, Switzerland
+#-------------------------------------------------------------------------------
+# Name.......: dbca_19c_dbt.rsp
+# Purpose....: dbca response file for --template-type dbt (database without seed)
+# Notes......: Rendered by oradba_dbca.sh into a private mktemp directory (0600)
+#              and removed after the run - it holds the passwords, which keeps
+#              them off the dbca command line. Placeholders: {{NAME}}.
+#              DB_OPTIONS comes from the component profile (--components),
+#              INIT_PARAMS from --sga/--pga/--domain.
+#-------------------------------------------------------------------------------
+responseFileVersion=/oracle/assistants/rspfmt_dbca_response_schema_v19.0.0
+gdbName={{GDB_NAME}}
+sid={{ORACLE_SID}}
+databaseConfigType=SI
+createAsContainerDatabase={{CONTAINER}}
+numberOfPDBs={{NUMBER_PDBS}}
+pdbName={{PDB_NAME}}
+pdbAdminPassword={{SYSTEM_PASSWORD}}
+templateName={{DBT_FILE}}
+sysPassword={{SYS_PASSWORD}}
+systemPassword={{SYSTEM_PASSWORD}}
+emConfiguration=NONE
+storageType=FS
+datafileDestination={{DATA_DIR}}
+recoveryAreaDestination={{FRA_DIR}}
+recoveryAreaSize={{FRA_SIZE_MB}}
+useOMF=false
+characterSet={{CHARSET}}
+nationalCharacterSet={{NCHARSET}}
+listeners=
+dvConfiguration=false
+olsConfiguration=false
+dbOptions={{DB_OPTIONS}}
+initParams={{INIT_PARAMS}}
+automaticMemoryManagement=false
+totalMemory={{MEMORY_MB}}
+enableArchive={{ARCHIVELOG}}
+sampleSchema=false

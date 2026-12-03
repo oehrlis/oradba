@@ -48,6 +48,9 @@ SHFMT_SCOPE := \
 	src/bin/oradba_dbctl.sh \
 	src/bin/oradba_lsnrctl.sh \
 	src/bin/oradba_dbca.sh \
+	src/bin/oradba_dbclone.sh \
+	src/bin/oradba_datapatch.sh \
+	src/lib/oradba_db_lifecycle.sh \
 	src/bin/oradba_version.sh \
 	src/bin/oradba_logrotate.sh \
 	src/bin/oradba_sqlnet.sh \

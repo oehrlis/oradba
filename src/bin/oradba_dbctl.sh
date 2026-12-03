@@ -5,12 +5,14 @@
 # Name.......: oradba_dbctl.sh
 # Author.....: Stefan Oehrli (oes) stefan.oehrli@oradba.ch
 # Editor.....: Stefan Oehrli
-# Date.......: 2026.02.11
-# Revision...: 0.21.0
+# Date.......: 2026.12.02
+# Revision...: 1.2.0
 # Purpose....: Database start/stop control script for Oracle instances
 # Notes......: Can be used interactively or in runlevel/systemd scripts
 #              Honors oratab :Y flag by default, supports explicit SID override
 #              Requires oracle user privileges
+#              status --check SID: health probe with exit codes like Oracle's
+#              checkDBStatus.sh (container healthcheck, monitoring)
 # Usage......: oradba_dbctl.sh {start|stop|restart|status} [SID1 SID2 ...]
 # Reference..: https://github.com/oehrlis/oradba
 # License....: Apache License Version 2.0, January 2004 as shown
@@ -40,6 +42,15 @@ else
     exit 1
 fi
 
+# Source the lifecycle helpers (oradba_set_sid_env, oradba_sql_error)
+if [[ -f "${ORADBA_BASE}/lib/oradba_db_lifecycle.sh" ]]; then
+    # shellcheck source=../lib/oradba_db_lifecycle.sh
+    source "${ORADBA_BASE}/lib/oradba_db_lifecycle.sh"
+else
+    oradba_log ERROR "${SCRIPT_NAME}: Cannot find oradba_db_lifecycle.sh library"
+    exit 1
+fi
+
 # Source DB functions
 if [[ -f "${ORADBA_BASE}/lib/oradba_db_functions.sh" ]]; then
     # shellcheck source=../lib/oradba_db_functions.sh
@@ -57,6 +68,7 @@ DEFAULT_SHUTDOWN_TIMEOUT=180
 SHUTDOWN_TIMEOUT=${ORADBA_SHUTDOWN_TIMEOUT:-$DEFAULT_SHUTDOWN_TIMEOUT}
 FORCE_MODE=false
 OPEN_PDBS=false
+CHECK_MODE=false
 ACTION=""
 SIDS=()
 LOGFILE="$(oradba_resolve_log_file "${SCRIPT_NAME%.sh}.log")"
@@ -87,6 +99,8 @@ Options:
     -f, --force             Force operation without confirmation
     -t, --timeout SECONDS   Shutdown timeout (default: ${DEFAULT_SHUTDOWN_TIMEOUT}s)
     -p, --open-pdbs         Explicitly open all PDBs after startup
+    -c, --check             With status and exactly one SID: probe only, result
+                            as exit code (see below), one line on stdout
     -d, --debug             Enable debug logging
     -h, --help              Show this help message
 
@@ -100,8 +114,23 @@ Examples:
     ${SCRIPT_NAME} stop --force             # Stop all without confirmation
     ${SCRIPT_NAME} restart PRODDB           # Restart specific database
     ${SCRIPT_NAME} status                   # Show status of all databases
+    ${SCRIPT_NAME} status --check FREE      # Health probe (exit code)
     ${SCRIPT_NAME} --debug start ORCL       # Start with debug logging
     ORADBA_DEBUG=true ${SCRIPT_NAME} status # Status with debug logging
+
+Exit codes of status --check (those of Oracle checkDBStatus.sh):
+    0   healthy: PRIMARY or SNAPSHOT STANDBY READ WRITE with all PDBs READ WRITE,
+        PHYSICAL STANDBY READ ONLY with all PDBs READ ONLY
+    1   database role other than PRIMARY, PHYSICAL or SNAPSHOT STANDBY
+    2   not open as the role requires, or instance only STARTED (NOMOUNT)
+    3   sqlplus error: no connection, instance down, environment not found
+    5   instance MOUNTED or a PDB MOUNTED
+    64  invalid call (--check without status or without exactly one SID)
+
+Start behaviour:
+    An instance in MOUNTED is opened (ALTER DATABASE OPEN), one in STARTED is
+    mounted and opened; an idle one gets STARTUP. -p opens all PDBs, also when
+    the instance was already open.
 
 Environment Variables:
     ORADBA_DEBUG               Enable debug logging (true/false)
@@ -249,20 +278,39 @@ EXIT;
 EOF
     )
 
+    status="${status//[[:space:]]/}"
     oradba_log DEBUG "${SCRIPT_NAME}: start_database() - Current status: '${status}'"
 
-    if [[ "${status}" =~ OPEN ]]; then
+    # OPEN: nothing to start, but -p still opens the PDBs (container start
+    # after a crash leaves PDBs MOUNTED while the CDB is open)
+    if [[ "${status}" == "OPEN" ]]; then
         oradba_log INFO "Database ${sid} is already running"
-        oradba_log DEBUG "${SCRIPT_NAME}: start_database() - Database already running, skipping startup"
+        if [[ "${OPEN_PDBS:-}" == "true" ]]; then
+            open_all_pdbs "${sid}"
+        fi
         return 0
     fi
 
+    # MOUNTED or STARTED (NOMOUNT): a plain STARTUP would fail with ORA-01081,
+    # so finish the open from the current state instead
+    local start_sql="STARTUP;"
+    case "${status}" in
+        MOUNTED)
+            oradba_log INFO "Database ${sid} is MOUNTED - opening it"
+            start_sql="ALTER DATABASE OPEN;"
+            ;;
+        STARTED)
+            oradba_log INFO "Database ${sid} is STARTED (NOMOUNT) - mounting and opening it"
+            start_sql=$'ALTER DATABASE MOUNT;\nALTER DATABASE OPEN;'
+            ;;
+    esac
+
     # Start the database
-    oradba_log DEBUG "${SCRIPT_NAME}: start_database() - Executing STARTUP command via sqlplus"
+    oradba_log DEBUG "${SCRIPT_NAME}: start_database() - Executing: ${start_sql}"
     local rc=0
     sqlplus -s / as sysdba << EOF >> "${LOGFILE}" 2>&1 || rc=$?
 WHENEVER SQLERROR EXIT SQL.SQLCODE
-STARTUP;
+${start_sql}
 EXIT;
 EOF
 
@@ -307,7 +355,16 @@ EXIT;
 EOF
 
     oradba_log DEBUG "${SCRIPT_NAME}: open_all_pdbs() - Checking PDB status after open command"
-    if sqlplus -s / as sysdba <<< "SELECT COUNT(*) FROM v\$pdbs WHERE open_mode != 'READ WRITE';" | grep -q '^0$'; then
+    # PDB$SEED is READ ONLY by design; heading off so the count stands alone
+    local not_open
+    not_open="$(
+        sqlplus -s / as sysdba << 'EOF' | tr -d '[:space:]'
+SET HEADING OFF FEEDBACK OFF PAGESIZE 0
+SELECT COUNT(*) FROM v$pdbs WHERE name <> 'PDB$SEED' AND open_mode <> 'READ WRITE';
+EXIT;
+EOF
+    )" || true
+    if [[ "${not_open}" == "0" ]]; then
         oradba_log INFO "All PDBs opened successfully in ${sid}"
         oradba_log DEBUG "${SCRIPT_NAME}: open_all_pdbs() - All PDBs are in READ WRITE mode"
     else
@@ -455,6 +512,96 @@ EOF
 }
 
 # ------------------------------------------------------------------------------
+# Function: check_status
+# Purpose.: Health probe for one instance, result as exit code
+# Args....: $1 - Database SID
+# Returns.: 0 healthy: PRIMARY / SNAPSHOT STANDBY READ WRITE with every PDB
+#             READ WRITE, or PHYSICAL STANDBY READ ONLY with every PDB READ ONLY
+#           1 database role other than PRIMARY, PHYSICAL or SNAPSHOT STANDBY
+#           2 not open as the role requires, or instance STARTED (NOMOUNT)
+#           3 sqlplus error (no connection, instance down, no environment)
+#           5 instance MOUNTED or a PDB MOUNTED
+# Output..: One status line to stdout
+# Notes...: Codes of Oracle's checkDBStatus.sh (4 is its Data Guard observer
+#           check, not used here). Stricter than Oracle: every PDB must be
+#           open as the role requires, not just one, and NOMOUNT is 2.
+#           Connects with / as sysdba - no OPS$ account, no password.
+# ------------------------------------------------------------------------------
+check_status() {
+    local sid="$1"
+
+    oradba_set_sid_env "${sid}" || true
+    if [[ -z "${ORACLE_HOME:-}" || ! -x "${ORACLE_HOME}/bin/sqlplus" ]]; then
+        echo "${sid}: no Oracle environment (ORACLE_HOME=${ORACLE_HOME:-unset})"
+        return 3
+    fi
+
+    local out="" rc=0
+    out="$(
+        "${ORACLE_HOME}/bin/sqlplus" -s -L / as sysdba << 'EOF'
+WHENEVER SQLERROR EXIT 3
+WHENEVER OSERROR EXIT 3
+SET HEADING OFF FEEDBACK OFF PAGESIZE 0 LINESIZE 200 TRIMOUT ON TAB OFF
+SELECT 'INSTANCE=' || status FROM v$instance;
+EXIT;
+EOF
+    )" || rc=$?
+    local inst_status
+    inst_status="$(sed -n 's/^INSTANCE=//p' <<< "${out}" | tr -d '[:space:]')"
+    if [[ ${rc} -ne 0 || -z "${inst_status}" ]]; then
+        echo "${sid}: sqlplus error ($(oradba_sql_error "${out}" "${rc}"))"
+        return 3
+    fi
+    if [[ "${inst_status}" == "STARTED" ]]; then
+        echo "${sid}: STARTED (NOMOUNT)"
+        return 2
+    fi
+
+    # MOUNTED and OPEN both answer v$database and v$pdbs
+    rc=0
+    out="$(
+        "${ORACLE_HOME}/bin/sqlplus" -s -L / as sysdba << 'EOF'
+WHENEVER SQLERROR EXIT 3
+WHENEVER OSERROR EXIT 3
+SET HEADING OFF FEEDBACK OFF PAGESIZE 0 LINESIZE 200 TRIMOUT ON TAB OFF
+SELECT 'DB=' || open_mode || '|' || database_role FROM v$database;
+SELECT 'PDBS=' || COUNT(*) FROM v$pdbs WHERE name <> 'PDB$SEED' AND open_mode <> 'READ WRITE';
+SELECT 'PDBRO=' || COUNT(*) FROM v$pdbs WHERE open_mode NOT LIKE 'READ ONLY%';
+SELECT 'PDBMOUNTED=' || COUNT(*) FROM v$pdbs WHERE open_mode = 'MOUNTED';
+EXIT;
+EOF
+    )" || rc=$?
+    if [[ ${rc} -ne 0 ]]; then
+        echo "${sid}: sqlplus error ($(oradba_sql_error "${out}" "${rc}"))"
+        return 3
+    fi
+    local db_line open_mode role pdbs_not_rw pdbs_not_ro pdbs_mounted
+    db_line="$(sed -n 's/^DB=//p' <<< "${out}")"
+    open_mode="${db_line%%|*}"
+    role="${db_line#*|}"
+    pdbs_not_rw="$(sed -n 's/^PDBS=//p' <<< "${out}" | tr -d '[:space:]')"
+    pdbs_not_ro="$(sed -n 's/^PDBRO=//p' <<< "${out}" | tr -d '[:space:]')"
+    pdbs_mounted="$(sed -n 's/^PDBMOUNTED=//p' <<< "${out}" | tr -d '[:space:]')"
+
+    echo "${sid}: ${inst_status} ${open_mode} ${role} (PDBs not READ WRITE: ${pdbs_not_rw:-?}, MOUNTED: ${pdbs_mounted:-?})"
+    case "${role}" in
+        PRIMARY | "PHYSICAL STANDBY" | "SNAPSHOT STANDBY") ;;
+        *) return 1 ;;
+    esac
+    if [[ "${inst_status}" == "MOUNTED" || "${pdbs_mounted:-0}" != "0" ]]; then
+        return 5
+    fi
+    if [[ "${role}" == "PHYSICAL STANDBY" ]]; then
+        [[ "${open_mode}" == READ\ ONLY* && "${pdbs_not_ro:-1}" == "0" ]] || return 2
+        return 0
+    fi
+    if [[ "${open_mode}" != "READ WRITE" || "${pdbs_not_rw:-1}" != "0" ]]; then
+        return 2
+    fi
+    return 0
+}
+
+# ------------------------------------------------------------------------------
 # Main
 # ------------------------------------------------------------------------------
 
@@ -501,9 +648,13 @@ while [[ $# -gt 0 ]]; do
             oradba_log DEBUG "${SCRIPT_NAME}: Shutdown timeout set to ${SHUTDOWN_TIMEOUT}s"
             shift 2
             ;;
+        -c | --check)
+            CHECK_MODE=true
+            shift
+            ;;
         -p | --open-pdbs)
             OPEN_PDBS=true
-            oradba_log DEBUG "${SCRIPT_NAME}: Open PDDs mode enabled"
+            oradba_log DEBUG "${SCRIPT_NAME}: Open PDBs mode enabled"
             shift
             ;;
         -d | --debug)
@@ -525,6 +676,17 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+# Health probe: no banner, no oratab scan, result is the exit code
+if [[ "${CHECK_MODE}" == "true" ]]; then
+    if [[ "${ACTION}" != "status" || ${#SIDS[@]} -ne 1 ]]; then
+        echo "ERROR: --check needs: ${SCRIPT_NAME} status --check <SID> (exactly one SID)" >&2
+        exit 64
+    fi
+    check_rc=0
+    check_status "${SIDS[0]}" || check_rc=$?
+    exit "${check_rc}"
+fi
 
 # Log action
 oradba_log INFO "========== Starting ${ACTION} operation =========="
