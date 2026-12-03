@@ -187,3 +187,11 @@ existing lessons produced **two FAIL**, both live defects:
 - [ ] Documentation standard (README, CHANGELOG, mkdocs) [P3]
 - [ ] `oradba_backup_report.sh` - full spec exists in
       `tasks/oradba_backup_report_spec.md`, nothing implemented yet [P3]
+
+## v1.2.2 (2026-12-03, session oradba-1)
+
+- [x] #180 closed: sectionless config files stay with `load_config`; the section loader skips them
+      with a debug message (the issue's "treat as DEFAULT" would have run conditional exports)
+- [x] #236 closed with the documentation variant (Stefan 2026-12-03); template header in
+      oehrlis/oradba_extension PR #2, released with the next template release
+- [x] `claude-review` switched to `code-review@claude-plugins-official`

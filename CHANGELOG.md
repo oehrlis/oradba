@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-03
+
+### Fixed
+
+- Config loader (#180): `oradba_apply_config_section` skips a file without `[SECTION]` headers and names it in the
+  debug output. Such files (`oradba_core.conf`, `oradba_standard.conf`, `sid.*.conf`) are shell files that
+  `load_config` sources whole; treating them as `[DEFAULT]`, as the issue proposed, would have run exports inside
+  `if` blocks unconditionally. Behaviour for both kinds of files is unchanged and now covered by tests; the
+  configuration page explains the two formats.
+- `.checksumignore` documentation (#236): `*` matches across directories (it becomes `.*`, which also matches
+  `/`), patterns are anchored at the extension root, `dir/` only matches at the root. The docs claimed "within a
+  filename/directory"; the behaviour stays, a test pins it. The extension template header is corrected in
+  oehrlis/oradba_extension.
+- `claude-review` workflow: loads `code-review` from `claude-plugins-official` instead of the `anthropics/claude-code`
+  marketplace, which the enterprise plugin policy blocks.
+
 ## [1.2.1] - 2026-12-03
 
 ### Fixed
