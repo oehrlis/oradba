@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- `.github/workflows/claude-code-review.yml` (decision Stefan 2026-12-03): the `code-review` plugin cannot be
+  installed under the enterprise plugin policy - the action adds marketplaces only as `https://...git` URLs, the
+  policy allows `github:` sources only, and the built-in `claude-plugins-official` is not loaded in CI (PR #241).
+  Reviews: Codex on every PR, locally `/code-review`.
+  Last content: `git show 5ad5dfe:.github/workflows/claude-code-review.yml`.
+
 ## [1.2.3] - 2026-12-03
 
 ### Fixed
