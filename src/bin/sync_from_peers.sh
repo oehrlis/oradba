@@ -244,7 +244,7 @@ perform_sync() {
     local remote_path
 
     # Get absolute path
-    abs_source=$(realpath "${SOURCE}" 2>/dev/null || echo "${SOURCE}")
+    abs_source=$(realpath "${SOURCE}" 2> /dev/null || echo "${SOURCE}")
 
     # Determine rsync target (add trailing slash for directories)
     if [[ -d "${abs_source}" ]]; then

@@ -33,7 +33,7 @@ SET LINESIZE    200
 SET PAGESIZE    200
 SET SERVEROUTPUT ON SIZE UNLIMITED
 
-WHENEVER SQLERROR EXIT SQL.SQLCODE
+WHENEVER SQLERROR EXIT FAILURE
 
 -- ---------------------------------------------------------------------------
 -- Section 1: PDB identity and role

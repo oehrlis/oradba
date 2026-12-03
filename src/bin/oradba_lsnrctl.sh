@@ -268,8 +268,8 @@ start_listener() {
 
     # Check if listener is already running
     oradba_log DEBUG "${SCRIPT_NAME}: start_listener() - Checking if listener is already running"
-    lsnrctl status "${listener_name}" > /dev/null 2>&1
-    local status_rc=$?
+    local status_rc=0
+    lsnrctl status "${listener_name}" > /dev/null 2>&1 || status_rc=$?
     oradba_log DEBUG "${SCRIPT_NAME}: start_listener() - lsnrctl status exit code: ${status_rc}"
 
     if [[ ${status_rc} -eq 0 ]]; then
@@ -280,8 +280,8 @@ start_listener() {
 
     # Start the listener
     oradba_log DEBUG "${SCRIPT_NAME}: start_listener() - Executing lsnrctl start command"
-    lsnrctl start "${listener_name}" >> "${LOGFILE}" 2>&1
-    local start_rc=$?
+    local start_rc=0
+    lsnrctl start "${listener_name}" >> "${LOGFILE}" 2>&1 || start_rc=$?
     oradba_log DEBUG "${SCRIPT_NAME}: start_listener() - lsnrctl start exit code: ${start_rc}"
 
     if [[ ${start_rc} -eq 0 ]]; then
@@ -316,8 +316,8 @@ stop_listener() {
 
     # Check if listener is running
     oradba_log DEBUG "${SCRIPT_NAME}: stop_listener() - Checking if listener is running"
-    lsnrctl status "${listener_name}" > /dev/null 2>&1
-    local status_rc=$?
+    local status_rc=0
+    lsnrctl status "${listener_name}" > /dev/null 2>&1 || status_rc=$?
     oradba_log DEBUG "${SCRIPT_NAME}: stop_listener() - lsnrctl status exit code: ${status_rc}"
 
     if [[ ${status_rc} -ne 0 ]]; then
@@ -328,8 +328,8 @@ stop_listener() {
 
     # Stop the listener
     oradba_log DEBUG "${SCRIPT_NAME}: stop_listener() - Executing lsnrctl stop command"
-    lsnrctl stop "${listener_name}" >> "${LOGFILE}" 2>&1
-    local stop_rc=$?
+    local stop_rc=0
+    lsnrctl stop "${listener_name}" >> "${LOGFILE}" 2>&1 || stop_rc=$?
     oradba_log DEBUG "${SCRIPT_NAME}: stop_listener() - lsnrctl stop exit code: ${stop_rc}"
 
     if [[ ${stop_rc} -eq 0 ]]; then
@@ -363,8 +363,8 @@ show_status() {
 
     # Get listener status
     oradba_log DEBUG "${SCRIPT_NAME}: show_status() - Executing lsnrctl status to check if running"
-    lsnrctl status "${listener_name}" 2>&1 | grep -q "is not running"
-    local not_running=$?
+    local not_running=0
+    lsnrctl status "${listener_name}" 2>&1 | grep -q "is not running" || not_running=$?
     oradba_log DEBUG "${SCRIPT_NAME}: show_status() - 'not running' check result: ${not_running}"
 
     if [[ ${not_running} -eq 0 ]]; then

@@ -122,12 +122,12 @@ export ORADBA_LOG_FILE="${LOGFILE}"
 # ------------------------------------------------------------------------------
 load_config() {
     oradba_log DEBUG "${SCRIPT_NAME}: load_config() - Attempting to load config from: ${CONFIG_FILE}"
-    
+
     # Copy example config if it doesn't exist
     if [[ ! -f "${CONFIG_FILE:-}" ]]; then
         local example_file="${ORADBA_BASE}/templates/etc/oradba_services.conf.example"
         oradba_log DEBUG "${SCRIPT_NAME}: load_config() - Config file not found, checking for template: ${example_file}"
-        
+
         if [[ -f "${example_file}" ]]; then
             oradba_log INFO "Configuration file not found, copying from template"
             mkdir -p "$(dirname "${CONFIG_FILE}")"
@@ -139,7 +139,7 @@ load_config() {
             oradba_log DEBUG "${SCRIPT_NAME}: load_config() - Template not found, will use defaults"
         fi
     fi
-    
+
     if [[ -f "${CONFIG_FILE:-}" ]]; then
         oradba_log INFO "Loading configuration from ${CONFIG_FILE}"
         oradba_log DEBUG "${SCRIPT_NAME}: load_config() - Sourcing configuration file"
@@ -150,7 +150,7 @@ load_config() {
         oradba_log INFO "No configuration file found, using defaults"
         oradba_log DEBUG "${SCRIPT_NAME}: load_config() - Using default configuration values"
     fi
-    
+
     oradba_log DEBUG "${SCRIPT_NAME}: load_config() - Final config values:"
     oradba_log DEBUG "${SCRIPT_NAME}: load_config() - STARTUP_ORDER=${STARTUP_ORDER}"
     oradba_log DEBUG "${SCRIPT_NAME}: load_config() - SHUTDOWN_ORDER=${SHUTDOWN_ORDER}"
@@ -197,7 +197,7 @@ start_listeners() {
     eval "${cmd}" || rc=$?
 
     oradba_log DEBUG "${SCRIPT_NAME}: start_listeners() - Command completed with exit code: ${rc}"
-    
+
     if [[ ${rc} -eq 0 ]]; then
         oradba_log INFO "Listeners started successfully"
         return 0
@@ -246,7 +246,7 @@ stop_listeners() {
     eval "${cmd}" || rc=$?
 
     oradba_log DEBUG "${SCRIPT_NAME}: stop_listeners() - Command completed with exit code: ${rc}"
-    
+
     if [[ ${rc} -eq 0 ]]; then
         oradba_log INFO "Listeners stopped successfully"
         return 0
@@ -295,7 +295,7 @@ start_databases() {
     eval "${cmd}" || rc=$?
 
     oradba_log DEBUG "${SCRIPT_NAME}: start_databases() - Command completed with exit code: ${rc}"
-    
+
     if [[ ${rc} -eq 0 ]]; then
         oradba_log INFO "Databases started successfully"
         return 0
@@ -344,7 +344,7 @@ stop_databases() {
     eval "${cmd}" || rc=$?
 
     oradba_log DEBUG "${SCRIPT_NAME}: stop_databases() - Command completed with exit code: ${rc}"
-    
+
     if [[ ${rc} -eq 0 ]]; then
         oradba_log INFO "Databases stopped successfully"
         return 0
@@ -365,9 +365,9 @@ stop_databases() {
 show_status() {
     oradba_log DEBUG "${SCRIPT_NAME}: show_status() - Displaying Oracle services status"
     echo ""
-    echo "==========================================" 
+    echo "=========================================="
     echo "Oracle Services Status"
-    echo "==========================================" 
+    echo "=========================================="
     echo ""
 
     echo "Listeners:"

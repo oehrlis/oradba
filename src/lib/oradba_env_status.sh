@@ -293,8 +293,8 @@ oradba_get_product_status() {
     # Try to use plugin for status check
     local status_result=""
     local plugin_exit_code=0
-    execute_plugin_function_v2 "${plugin_type}" "check_status" "${home_path}" "status_result" "${instance_name}" 2> /dev/null
-    plugin_exit_code=$?
+    plugin_exit_code=0
+    execute_plugin_function_v2 "${plugin_type}" "check_status" "${home_path}" "status_result" "${instance_name}" 2> /dev/null || plugin_exit_code=$?
 
     # Plugin exit code contract:
     # 0 = running/success/available (with status text on stdout)
@@ -344,8 +344,8 @@ oradba_get_product_status() {
 
         # Execute plugin with error capture for debugging
         local plugin_stderr
-        plugin_stderr=$(execute_plugin_function_v2 "${plugin_type}" "check_status" "${home_path}" "" "${instance_name}" 2>&1 > /dev/null)
-        plugin_exit_code=$?
+        plugin_exit_code=0
+        plugin_stderr=$(execute_plugin_function_v2 "${plugin_type}" "check_status" "${home_path}" "" "${instance_name}" 2>&1 > /dev/null) || plugin_exit_code=$?
 
         if [[ -n "${plugin_stderr}" ]]; then
             oradba_log DEBUG "oradba_get_product_status: Plugin stderr: ${plugin_stderr}"

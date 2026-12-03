@@ -442,11 +442,11 @@ EOF
         oradba_log WARN "Shutdown immediate timed out for ${sid}, forcing shutdown abort"
         oradba_log DEBUG "${SCRIPT_NAME}: stop_database() - Timeout occurred, attempting SHUTDOWN ABORT"
 
-        sqlplus -s / as sysdba << EOF >> "${LOGFILE}" 2>&1
+        local abort_rc=0
+        sqlplus -s / as sysdba << EOF >> "${LOGFILE}" 2>&1 || abort_rc=$?
 SHUTDOWN ABORT;
 EXIT;
 EOF
-        local abort_rc=$?
         oradba_log DEBUG "${SCRIPT_NAME}: stop_database() - SHUTDOWN ABORT completed with exit code: ${abort_rc}"
 
         if [[ ${abort_rc} -eq 0 ]]; then

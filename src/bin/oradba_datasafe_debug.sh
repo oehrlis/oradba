@@ -326,8 +326,8 @@ if [[ -n "${DATASAFE_BASE:-}" ]]; then
         echo ""
         echo "Testing: check_status via execute_plugin_function_v2 'datasafe' '${DATASAFE_BASE}' '${INSTANCE_NAME}'"
         if type -t execute_plugin_function_v2 > /dev/null 2>&1; then
-            execute_plugin_function_v2 "datasafe" "check_status" "${DATASAFE_BASE}" "" "${INSTANCE_NAME}" > /dev/null 2>&1
-            exit_code=$?
+            exit_code=0
+            execute_plugin_function_v2 "datasafe" "check_status" "${DATASAFE_BASE}" "" "${INSTANCE_NAME}" > /dev/null 2>&1 || exit_code=$?
             case ${exit_code} in
                 0)
                     print_success "check_status returned: 0 (running/available)"

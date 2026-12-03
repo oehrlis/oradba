@@ -34,7 +34,7 @@ fi
 # Enable debug logging function
 debug_log() {
     if [[ "${DEBUG_ENABLED:-}" == "true" ]] || [[ "${ORADBA_DEBUG:-}" == "true" ]]; then
-        if command -v oradba_log >/dev/null 2>&1; then
+        if command -v oradba_log > /dev/null 2>&1; then
             oradba_log DEBUG "${SCRIPT_NAME}: $*"
         else
             echo "DEBUG: ${SCRIPT_NAME}: $*" >&2
@@ -118,7 +118,7 @@ EOF
 # ------------------------------------------------------------------------------
 parse_args() {
     debug_log "Starting argument parsing with: $*"
-    
+
     while [[ $# -gt 0 ]]; do
         case "$1" in
             -o | --operation)
@@ -161,7 +161,7 @@ parse_args() {
                 ;;
         esac
     done
-    
+
     debug_log "Argument parsing complete. Final settings:"
     debug_log "  Operation filter: ${OPERATION_FILTER:-<none>}"
     debug_log "  Show all: ${SHOW_ALL}"
@@ -183,7 +183,7 @@ monitor_longops() {
     local where_clause=""
 
     debug_log "Starting monitor_longops for SID: ${sid}"
-    
+
     # Build WHERE clause based on filters
     if [[ -n "${OPERATION_FILTER:-}" ]]; then
         where_clause="opname LIKE '${OPERATION_FILTER}'"
@@ -214,7 +214,8 @@ monitor_longops() {
     debug_log "Current ORACLE_HOME: ${ORACLE_HOME:-<not set>}"
 
     # Execute SQL query
-    sqlplus -S /nolog << EOF
+    local sqlplus_exit_code=0
+    sqlplus -S /nolog << EOF || sqlplus_exit_code=$?
 SET ECHO OFF
 SET FEEDBACK OFF
 SET HEADING ON
@@ -252,7 +253,6 @@ ORDER BY
 
 EXIT;
 EOF
-    local sqlplus_exit_code=$?
     debug_log "SQL query completed with exit code: ${sqlplus_exit_code}"
 }
 
@@ -304,7 +304,7 @@ run_monitor() {
     # Watch mode - continuous monitoring
     if [[ "${WATCH_MODE:-}" == "true" ]]; then
         debug_log "Starting watch mode with interval ${WATCH_INTERVAL} seconds"
-        
+
         # Trap Ctrl+C for clean exit
         trap 'echo ""; echo "Monitoring stopped."; debug_log "Watch mode stopped by user"; exit 0' INT TERM
 
@@ -314,7 +314,7 @@ run_monitor() {
         local iteration=1
         while true; do
             debug_log "Watch mode iteration ${iteration}"
-            
+
             # Clear screen
             clear
 
@@ -385,13 +385,13 @@ run_monitor() {
 main() {
     # Check for debug activation early
     [[ "${ORADBA_DEBUG:-}" == "true" ]] && DEBUG_ENABLED=true
-    
+
     debug_log "Starting longops.sh with arguments: $*"
     debug_log "Initial environment - ORACLE_SID: ${ORACLE_SID:-<not set>}, ORACLE_HOME: ${ORACLE_HOME:-<not set>}"
     debug_log "Script directory: ${SCRIPT_DIR}"
     debug_log "Common library available: $(if [[ -f "${SCRIPT_DIR}/../lib/oradba_common.sh" ]]; then echo "yes"; else echo "no"; fi)"
     debug_log "oraenv.sh available: $(if [[ -f "${SCRIPT_DIR}/oraenv.sh" ]]; then echo "yes"; else echo "no"; fi)"
-    
+
     parse_args "$@"
     run_monitor
 }

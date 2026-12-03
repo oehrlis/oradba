@@ -278,8 +278,8 @@ check_integrity() {
     # Check extension checksums if available (unless skipped)
     local extension_status=0
     if [[ "${skip_extensions}" != "true" ]]; then
-        check_extension_checksums
-        extension_status=$?
+        extension_status=0
+        check_extension_checksums || extension_status=$?
     fi
 
     # Return worst status (integrity or extension check failure)
@@ -602,8 +602,9 @@ check_updates() {
     local latest_version
     local api_url="https://api.github.com/repos/oehrlis/oradba/releases/latest"
 
-    current_version=$(check_version)
-    if [[ $? -ne 0 ]]; then
+    local _rc=0
+    current_version=$(check_version) || _rc=$?
+    if [[ ${_rc} -ne 0 ]]; then
         echo -e "${RED}✗ ERROR: Could not determine current version${NC}"
         return 1
     fi

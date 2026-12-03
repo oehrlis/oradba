@@ -34,7 +34,7 @@ fi
 # Enable debug logging function
 debug_log() {
     if [[ "${DEBUG_ENABLED:-}" == "true" ]] || [[ "${ORADBA_DEBUG:-}" == "true" ]]; then
-        if command -v oradba_log >/dev/null 2>&1; then
+        if command -v oradba_log > /dev/null 2>&1; then
             oradba_log DEBUG "${SCRIPT_NAME}: $*"
         else
             echo "DEBUG: ${SCRIPT_NAME}: $*" >&2
@@ -46,18 +46,18 @@ debug_log() {
 check_debug_activation() {
     # Check environment variable
     [[ "${ORADBA_DEBUG:-}" == "true" ]] && DEBUG_ENABLED=true
-    
+
     # Check command line arguments for --debug flag
     for arg in "$@"; do
         case "${arg}" in
-            --debug|-d)
+            --debug | -d)
                 DEBUG_ENABLED=true
                 debug_log "Debug mode activated via command line flag: ${arg}"
                 break
                 ;;
         esac
     done
-    
+
     # Log activation method
     if [[ "${DEBUG_ENABLED:-}" == "true" ]]; then
         if [[ "${ORADBA_DEBUG:-}" == "true" ]]; then
@@ -78,7 +78,7 @@ check_debug_activation "$@"
 filtered_args=()
 for arg in "$@"; do
     case "${arg}" in
-        --debug|-d)
+        --debug | -d)
             debug_log "Removing debug flag from arguments passed to longops.sh: ${arg}"
             ;;
         *)

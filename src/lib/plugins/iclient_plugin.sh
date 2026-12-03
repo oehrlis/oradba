@@ -33,12 +33,12 @@ export plugin_description="Oracle Instant Client plugin"
 # ------------------------------------------------------------------------------
 plugin_detect_installation() {
     local -a homes=()
-    
+
     # Check common installation directories
     for base_dir in /usr/lib/oracle /opt/oracle /usr/local/oracle; do
         # Skip if base directory doesn't exist
         [[ ! -d "$base_dir" ]] && continue
-        
+
         while IFS= read -r -d '' ic_dir; do
             # Validate it's a true Instant Client installation
             if plugin_validate_home "$ic_dir"; then
@@ -47,25 +47,25 @@ plugin_detect_installation() {
                 if [[ "$ic_dir" =~ /oracle_cman_home/ ]]; then
                     continue
                 fi
-                
+
                 # Check for Database home (has bin/oracle or rdbms/)
                 local parent_dir
                 parent_dir=$(dirname "$ic_dir")
                 if [[ -f "${parent_dir}/bin/oracle" ]] || [[ -d "${parent_dir}/rdbms" ]]; then
                     continue
                 fi
-                
+
                 # Check for full client (has bin/sqlplus but not oracle)
                 if [[ -f "${parent_dir}/bin/sqlplus" ]]; then
                     continue
                 fi
-                
+
                 homes+=("$ic_dir")
             fi
-        done < <(find "$base_dir" -maxdepth 3 -type f \( -name "libclntsh.so*" -o -name "libclntsh.dylib*" \) -print0 2>/dev/null | \
-                 xargs -0 dirname 2>/dev/null | sort -u)
+        done < <(find "$base_dir" -maxdepth 3 -type f \( -name "libclntsh.so*" -o -name "libclntsh.dylib*" \) -print0 2> /dev/null \
+            | xargs -0 dirname 2> /dev/null | sort -u)
     done
-    
+
     # Also check LD_LIBRARY_PATH for standalone Instant Clients
     if [[ -n "${LD_LIBRARY_PATH:-}" ]]; then
         IFS=: read -ra lib_paths <<< "$LD_LIBRARY_PATH"
@@ -75,23 +75,23 @@ plugin_detect_installation() {
                 if [[ "$lib_path" =~ /oracle_cman_home/ ]]; then
                     continue
                 fi
-                
+
                 local parent_dir
                 parent_dir=$(dirname "$lib_path")
                 if [[ -f "${parent_dir}/bin/oracle" ]] || [[ -d "${parent_dir}/rdbms" ]] || [[ -f "${parent_dir}/bin/sqlplus" ]]; then
                     continue
                 fi
-                
+
                 homes+=("$lib_path")
             fi
         done
     fi
-    
+
     # Deduplicate and print
     if [[ ${#homes[@]} -gt 0 ]]; then
         printf '%s\n' "${homes[@]}" | LC_ALL=C sort -u
     fi
-    
+
     return 0
 }
 
@@ -103,16 +103,16 @@ plugin_detect_installation() {
 # ------------------------------------------------------------------------------
 plugin_validate_home() {
     local home_path="$1"
-    
+
     [[ ! -d "${home_path}" ]] && return 1
-    
+
     # Instant client does NOT have bin/ subdirectory
     # (If it has bin/, it's a full client)
     [[ -d "${home_path}/bin" ]] && return 1
-    
+
     # Should NOT have rdbms directory (that's a database home)
     [[ -d "${home_path}/rdbms" ]] && return 1
-    
+
     # Check for libclntsh.so or libclntsh.dylib (instant client signature)
     if [[ -f "${home_path}/libclntsh.so" ]]; then
         return 0
@@ -131,7 +131,7 @@ plugin_validate_home() {
         done
     fi
     [[ $found -eq 1 ]] || return 1
-    
+
     return 0
 }
 
@@ -162,7 +162,7 @@ plugin_adjust_environment() {
 # ------------------------------------------------------------------------------
 plugin_check_status() {
     local home_path="$1"
-    
+
     # Instant clients don't have status in the traditional sense (no running services/instances)
     # Return exit code 1 (not applicable - software-only product)
     return 1
@@ -178,22 +178,22 @@ plugin_check_status() {
 plugin_get_metadata() {
     local home_path="$1"
     local version
-    
+
     # Get version using plugin_get_version
     # Only output version if available (no sentinel strings)
     if version=$(plugin_get_version "${home_path}"); then
         echo "version=${version}"
     fi
-    
+
     echo "type=instant_client"
-    
+
     # Check for sqlplus (some instant client packages include it)
     if [[ -x "${home_path}/sqlplus" ]]; then
         echo "sqlplus=available"
     else
         echo "sqlplus=unavailable"
     fi
-    
+
     return 0
 }
 
@@ -244,13 +244,13 @@ plugin_build_base_path() {
 # ------------------------------------------------------------------------------
 plugin_build_env() {
     local home_path="$1"
-    
+
     local bin_path
     bin_path=$(plugin_build_bin_path "${home_path}")
-    
+
     local lib_path
     lib_path=$(plugin_build_lib_path "${home_path}")
-    
+
     echo "ORACLE_HOME=${home_path}"
     [[ -n "${bin_path}" ]] && echo "PATH=${bin_path}"
     [[ -n "${lib_path}" ]] && echo "LD_LIBRARY_PATH=${lib_path}"
@@ -290,12 +290,12 @@ plugin_supports_aliases() {
 # ------------------------------------------------------------------------------
 plugin_build_bin_path() {
     local oracle_home="$1"
-    
+
     # Instant Client: executables are in the root directory
     if [[ -d "${oracle_home}" ]]; then
         echo "${oracle_home}"
     fi
-    
+
     return 0
 }
 
@@ -309,7 +309,7 @@ plugin_build_bin_path() {
 # ------------------------------------------------------------------------------
 plugin_build_lib_path() {
     local oracle_home="$1"
-    
+
     # Check for lib64 first, then lib, then root
     if [[ -d "${oracle_home}/lib64" ]]; then
         echo "${oracle_home}/lib64"
@@ -319,7 +319,7 @@ plugin_build_lib_path() {
         # Libraries in root directory for Instant Client
         echo "${oracle_home}"
     fi
-    
+
     return 0
 }
 
@@ -339,35 +339,35 @@ plugin_build_lib_path() {
 # ------------------------------------------------------------------------------
 plugin_get_version() {
     local home_path="$1"
-    
+
     # Validate home path exists
     [[ ! -d "${home_path}" ]] && return 2
-    
+
     # Debug: Log entry point
-    if declare -f oradba_log >/dev/null 2>&1; then
+    if declare -f oradba_log > /dev/null 2>&1; then
         oradba_log DEBUG "plugin_get_version called with home_path: ${home_path}"
     fi
-    
+
     # Method 1: Try sqlplus -version (instant client: sqlplus in root directory)
     if [[ -x "${home_path}/sqlplus" ]]; then
-        if declare -f oradba_log >/dev/null 2>&1; then
+        if declare -f oradba_log > /dev/null 2>&1; then
             oradba_log DEBUG "Found sqlplus at ${home_path}/sqlplus, trying -version"
         fi
-        
+
         local sqlplus_version
-        sqlplus_version=$("${home_path}/sqlplus" -version 2>/dev/null | grep -i "Release" | head -1)
-        
-        if declare -f oradba_log >/dev/null 2>&1; then
+        sqlplus_version=$("${home_path}/sqlplus" -version 2> /dev/null | grep -i "Release" | head -1)
+
+        if declare -f oradba_log > /dev/null 2>&1; then
             oradba_log DEBUG "sqlplus -version output: ${sqlplus_version}"
         fi
-        
+
         if [[ -n "${sqlplus_version}" ]]; then
             # Extract version like "23.26.0.0.0" or "19.21.0.0.0"
             local ver_str
             ver_str=$(echo "${sqlplus_version}" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+){0,3}' | head -1)
-            
+
             if [[ -n "${ver_str}" ]]; then
-                if declare -f oradba_log >/dev/null 2>&1; then
+                if declare -f oradba_log > /dev/null 2>&1; then
                     oradba_log DEBUG "Extracted version from sqlplus: ${ver_str}"
                 fi
                 echo "${ver_str}"
@@ -375,11 +375,11 @@ plugin_get_version() {
             fi
         fi
     else
-        if declare -f oradba_log >/dev/null 2>&1; then
+        if declare -f oradba_log > /dev/null 2>&1; then
             oradba_log DEBUG "sqlplus not found at ${home_path}/sqlplus"
         fi
     fi
-    
+
     # Method 2: Extract version from library filenames
     # Check for libclntsh.so.X.Y / libclntsh.dylib.X.Y variants
     for lib_base in libclntsh libclntshcore libocci; do
@@ -388,7 +388,7 @@ plugin_get_version() {
                 # Extract version from filename: libclntsh.so.23.1 -> 23.1
                 local version_string
                 version_string=$(basename "${lib_file}" | grep -oE '[0-9]+\.[0-9]+$')
-                
+
                 if [[ -n "${version_string}" ]]; then
                     # Convert to X.Y.0.0.0 format
                     echo "${version_string}.0.0.0"
@@ -410,22 +410,22 @@ plugin_get_version() {
             fi
         done
     done
-    
+
     # Method 3: Try JDBC JAR manifest
     for jar_file in "${home_path}"/ojdbc*.jar; do
         if [[ -f "${jar_file}" ]]; then
             local manifest_version
-            manifest_version=$(unzip -p "${jar_file}" META-INF/MANIFEST.MF 2>/dev/null | \
-                              grep -i "Implementation-Version:" | head -1 | \
-                              cut -d: -f2 | tr -d ' \r')
-            
+            manifest_version=$(unzip -p "${jar_file}" META-INF/MANIFEST.MF 2> /dev/null \
+                | grep -i "Implementation-Version:" | head -1 \
+                | cut -d: -f2 | tr -d ' \r')
+
             if [[ -n "${manifest_version}" ]]; then
                 echo "${manifest_version}"
                 return 0
             fi
         fi
     done
-    
+
     # No version found - not applicable
     return 1
 }
@@ -457,6 +457,6 @@ plugin_get_required_binaries() {
 # ------------------------------------------------------------------------------
 # Plugin loaded
 # ------------------------------------------------------------------------------
-if declare -f oradba_log >/dev/null 2>&1; then
+if declare -f oradba_log > /dev/null 2>&1; then
     oradba_log DEBUG "Instant Client plugin loaded (v${plugin_version})"
 fi

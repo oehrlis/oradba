@@ -28,7 +28,7 @@ SET LINESIZE    200
 SET PAGESIZE    200
 SET SERVEROUTPUT ON SIZE UNLIMITED
 
-WHENEVER SQLERROR EXIT SQL.SQLCODE
+WHENEVER SQLERROR EXIT FAILURE
 
 -- ---------------------------------------------------------------------------
 -- Verify execution context: must run inside a PDB, not in CDB$ROOT

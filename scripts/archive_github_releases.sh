@@ -27,7 +27,7 @@ set -euo pipefail
 # ------------------------------------------------------------------------------
 REPO="oehrlis/oradba"
 DRY_RUN=false
-KEEP=3          # Keep this many most-recent releases un-archived
+KEEP=3            # Keep this many most-recent releases un-archived
 BEFORE_VERSION="" # Archive everything before this explicit version tag
 
 # Colors
@@ -79,23 +79,23 @@ EOF
 # ------------------------------------------------------------------------------
 while [[ $# -gt 0 ]]; do
     case $1 in
-        -d|--dry-run)
+        -d | --dry-run)
             DRY_RUN=true
             shift
             ;;
-        -k|--keep)
+        -k | --keep)
             KEEP="$2"
             shift 2
             ;;
-        -b|--before)
+        -b | --before)
             BEFORE_VERSION="$2"
             shift 2
             ;;
-        -r|--repo)
+        -r | --repo)
             REPO="$2"
             shift 2
             ;;
-        -h|--help)
+        -h | --help)
             usage
             ;;
         *)
@@ -144,7 +144,7 @@ archive_release() {
     current_body=$(gh release view "${version}" --repo "${REPO}" --json body -q .body)
 
     # Skip if already archived
-    if echo "${current_body}" | grep -q "Archived Release" 2>/dev/null; then
+    if echo "${current_body}" | grep -q "Archived Release" 2> /dev/null; then
         echo -e "  ${YELLOW}⏭  Already archived, skipping${NC}"
         return 0
     fi

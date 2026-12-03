@@ -110,13 +110,13 @@ oradba_tnsping() {
 
     local tnsping_cmd="${ORACLE_HOME}/bin/tnsping"
     local target="$1"
-    
+
     # Validate that a target was provided
     if [[ -z "${target}" ]]; then
         echo "Usage: tnsping <tnsname|host:port/service>" >&2
         return 1
     fi
-    
+
     # Check if native tnsping exists
     if [[ -x "${tnsping_cmd}" ]]; then
         "${tnsping_cmd}" "$@"
@@ -127,7 +127,7 @@ oradba_tnsping() {
             echo "       Use TNS name or EZ Connect format: host:port/service" >&2
             return 1
         fi
-        
+
         # Find sqlplus (could be in bin/ or directly in ORACLE_HOME for IC)
         local sqlplus_cmd=""
         if [[ -x "${ORACLE_HOME}/bin/sqlplus" ]]; then
@@ -138,12 +138,12 @@ oradba_tnsping() {
             echo "Error: Neither tnsping nor sqlplus found in ORACLE_HOME" >&2
             return 1
         fi
-        
+
         # Show notice in verbose/debug mode
         if [[ "${ORADBA_LOG_LEVEL:-}" == "DEBUG" ]] || [[ "${DEBUG:-}" == "1" ]] || [[ "${ORADBA_VERBOSE:-}" == "true" ]]; then
             echo "Notice: Using sqlplus -P (tnsping not available in Instant Client)" >&2
         fi
-        
+
         # Use sqlplus -P
         "${sqlplus_cmd}" -P "$@"
     fi
@@ -271,6 +271,6 @@ fi
 # Note: Only remove functions used during initialization, keep runtime functions
 # Keep: oradba_tnsping (used by the tnsping alias at runtime)
 # ------------------------------------------------------------------------------
-unset -f has_rlwrap create_dynamic_alias get_diagnostic_dest generate_base_aliases generate_sid_aliases 2>/dev/null
+unset -f has_rlwrap create_dynamic_alias get_diagnostic_dest generate_base_aliases generate_sid_aliases 2> /dev/null
 
 # Note: oradba_tnsping must remain as it's called by the tnsping alias

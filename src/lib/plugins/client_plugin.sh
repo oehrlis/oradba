@@ -32,7 +32,7 @@ export plugin_description="Oracle Full Client plugin"
 # ------------------------------------------------------------------------------
 plugin_detect_installation() {
     local -a homes=()
-    
+
     # Check common installation directories
     for base_dir in /u01/app/oracle/product /opt/oracle/product /usr/lib/oracle; do
         if [[ -d "$base_dir" ]]; then
@@ -40,10 +40,10 @@ plugin_detect_installation() {
                 if plugin_validate_home "$client_home"; then
                     homes+=("$client_home")
                 fi
-            done < <(find "$base_dir" -maxdepth 2 -type d -name "client*" -print0 2>/dev/null)
+            done < <(find "$base_dir" -maxdepth 2 -type d -name "client*" -print0 2> /dev/null)
         fi
     done
-    
+
     # Deduplicate and print
     printf '%s\n' "${homes[@]}" | LC_ALL=C sort -u
     return 0
@@ -57,24 +57,24 @@ plugin_detect_installation() {
 # ------------------------------------------------------------------------------
 plugin_validate_home() {
     local home_path="$1"
-    
+
     [[ ! -d "${home_path}" ]] && return 1
-    
+
     # Check for client-specific files
     # Full client has bin/sqlplus (unlike instant client)
     [[ -f "${home_path}/bin/sqlplus" ]] || [[ -f "${home_path}/bin/sqlplus.exe" ]] || return 1
-    
+
     # Should have network/admin for tnsnames.ora
     [[ -d "${home_path}/network/admin" ]] || [[ -d "${home_path}/network" ]] || return 1
-    
+
     # Should NOT have rdbms directory (that's a database home)
     [[ -d "${home_path}/rdbms" ]] && return 1
-    
+
     # Should NOT be an instant client (those have libclntsh.so directly)
     if [[ ! -d "${home_path}/bin" ]] && [[ -f "${home_path}/libclntsh.so" ]]; then
         return 1
     fi
-    
+
     return 0
 }
 
@@ -104,7 +104,7 @@ plugin_adjust_environment() {
 # ------------------------------------------------------------------------------
 plugin_check_status() {
     local home_path="$1"
-    
+
     # Clients don't have status in the traditional sense (no running services/instances)
     # Return exit code 1 (not applicable - software-only product)
     return 1
@@ -120,23 +120,23 @@ plugin_check_status() {
 plugin_get_metadata() {
     local home_path="$1"
     local version
-    
+
     # Get version using plugin_get_version
     # Only output version if available (no sentinel strings)
     if version=$(plugin_get_version "${home_path}"); then
         echo "version=${version}"
     fi
-    
+
     # Client type
     echo "type=full_client"
-    
+
     # Check for sqlplus
     if [[ -x "${home_path}/bin/sqlplus" ]]; then
         echo "sqlplus=available"
     else
         echo "sqlplus=unavailable"
     fi
-    
+
     return 0
 }
 
@@ -193,16 +193,16 @@ plugin_build_base_path() {
 # ------------------------------------------------------------------------------
 plugin_build_env() {
     local home_path="$1"
-    
+
     local base_path
     base_path=$(plugin_build_base_path "${home_path}")
-    
+
     local bin_path
     bin_path=$(plugin_build_bin_path "${home_path}")
-    
+
     local lib_path
     lib_path=$(plugin_build_lib_path "${home_path}")
-    
+
     echo "ORACLE_BASE_HOME=${base_path}"
     echo "ORACLE_HOME=${home_path}"
     [[ -n "${bin_path}" ]] && echo "PATH=${bin_path}"
@@ -244,15 +244,15 @@ plugin_supports_aliases() {
 plugin_build_bin_path() {
     local oracle_home="$1"
     local new_path=""
-    
+
     if [[ -d "${oracle_home}/bin" ]]; then
         new_path="${oracle_home}/bin"
     fi
-    
+
     if [[ -d "${oracle_home}/OPatch" ]]; then
         new_path="${new_path:+${new_path}:}${oracle_home}/OPatch"
     fi
-    
+
     echo "${new_path}"
     return 0
 }
@@ -268,15 +268,15 @@ plugin_build_bin_path() {
 plugin_build_lib_path() {
     local oracle_home="$1"
     local lib_path=""
-    
+
     if [[ -d "${oracle_home}/lib64" ]]; then
         lib_path="${oracle_home}/lib64"
     fi
-    
+
     if [[ -d "${oracle_home}/lib" ]]; then
         lib_path="${lib_path:+${lib_path}:}${oracle_home}/lib"
     fi
-    
+
     echo "${lib_path}"
     return 0
 }
@@ -308,6 +308,6 @@ plugin_get_required_binaries() {
 # ------------------------------------------------------------------------------
 # Plugin loaded
 # ------------------------------------------------------------------------------
-if declare -f oradba_log >/dev/null 2>&1; then
+if declare -f oradba_log > /dev/null 2>&1; then
     oradba_log DEBUG "Client plugin loaded (v${plugin_version})"
 fi

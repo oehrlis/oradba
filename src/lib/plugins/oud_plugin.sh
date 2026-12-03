@@ -38,37 +38,37 @@ export plugin_description="Oracle Unified Directory plugin"
 # ------------------------------------------------------------------------------
 get_oud_instance_base() {
     local home_path="${1:-}"
-    
+
     # Priority 1: OUD_INSTANCE_BASE
     if [[ -n "${OUD_INSTANCE_BASE:-}" ]] && [[ -d "${OUD_INSTANCE_BASE:-}" ]]; then
         echo "${OUD_INSTANCE_BASE}"
         return 0
     fi
-    
+
     # Priority 2: OUD_DATA/instances
     if [[ -n "${OUD_DATA:-}" ]] && [[ -d "${OUD_DATA}/instances" ]]; then
         echo "${OUD_DATA}/instances"
         return 0
     fi
-    
+
     # Priority 3: ORACLE_DATA/instances (same as OUD_DATA per comment)
     if [[ -n "${ORACLE_DATA:-}" ]] && [[ -d "${ORACLE_DATA}/instances" ]]; then
         echo "${ORACLE_DATA}/instances"
         return 0
     fi
-    
+
     # Priority 4: ORACLE_BASE/instances
     if [[ -n "${ORACLE_BASE:-}" ]] && [[ -d "${ORACLE_BASE}/instances" ]]; then
         echo "${ORACLE_BASE}/instances"
         return 0
     fi
-    
+
     # Fallback: ORACLE_HOME/oudBase
     if [[ -n "${home_path}" ]] && [[ -d "${home_path}/oudBase" ]]; then
         echo "${home_path}/oudBase"
         return 0
     fi
-    
+
     # No instance base found
     return 1
 }
@@ -81,20 +81,20 @@ get_oud_instance_base() {
 # ------------------------------------------------------------------------------
 plugin_detect_installation() {
     local -a homes=()
-    
+
     # Check common OUD installation directories (only if they exist)
     for base_dir in /u01/app/oracle /opt/oracle /u00/app/oracle; do
         # Skip if base directory doesn't exist
         [[ ! -d "$base_dir" ]] && continue
-        
+
         # Find directories named "oud"
         while IFS= read -r -d '' oud_dir; do
             # Validate that it's a real OUD installation
             if plugin_validate_home "$oud_dir"; then
                 homes+=("$oud_dir")
             fi
-        done < <(find "$base_dir" -maxdepth 5 -type d -name "oud" -print0 2>/dev/null)
-        
+        done < <(find "$base_dir" -maxdepth 5 -type d -name "oud" -print0 2> /dev/null)
+
         # Also check for oudBase directories
         while IFS= read -r -d '' oud_base; do
             local parent_dir
@@ -103,14 +103,14 @@ plugin_detect_installation() {
             if plugin_validate_home "$parent_dir"; then
                 homes+=("$parent_dir")
             fi
-        done < <(find "$base_dir" -maxdepth 4 -type d -name "oudBase" -print0 2>/dev/null)
+        done < <(find "$base_dir" -maxdepth 4 -type d -name "oudBase" -print0 2> /dev/null)
     done
-    
+
     # Deduplicate and print only if we found valid homes
     if [[ ${#homes[@]} -gt 0 ]]; then
         printf '%s\n' "${homes[@]}" | LC_ALL=C sort -u
     fi
-    
+
     return 0
 }
 
@@ -122,9 +122,9 @@ plugin_detect_installation() {
 # ------------------------------------------------------------------------------
 plugin_validate_home() {
     local home_path="$1"
-    
+
     [[ ! -d "${home_path}" ]] && return 1
-    
+
     # Check for OUD-specific directories/files
     # OUD has either:
     # 1. setup command (for fresh installations)
@@ -132,12 +132,12 @@ plugin_validate_home() {
     if [[ -x "${home_path}/setup" ]] || [[ -d "${home_path}/oudBase" ]]; then
         return 0
     fi
-    
+
     # Alternative: Check for OUD library
     if [[ -f "${home_path}/lib/OpenDJ.jar" ]] || [[ -f "${home_path}/lib/opendj-server.jar" ]]; then
         return 0
     fi
-    
+
     return 1
 }
 
@@ -165,13 +165,13 @@ plugin_adjust_environment() {
 plugin_check_status() {
     local home_path="$1"
     local instance_name="${2:-}"
-    
+
     # Check for running OUD processes
     # OUD typically has java processes with org.opends.server.core.DirectoryServer
-    if pgrep -f "org.opends.server.core.DirectoryServer" >/dev/null 2>&1; then
+    if pgrep -f "org.opends.server.core.DirectoryServer" > /dev/null 2>&1; then
         # If instance name provided, check if it matches
         if [[ -n "$instance_name" ]]; then
-            if pgrep -f "org.opends.server.core.DirectoryServer.*${instance_name}" >/dev/null 2>&1; then
+            if pgrep -f "org.opends.server.core.DirectoryServer.*${instance_name}" > /dev/null 2>&1; then
                 return 0
             else
                 return 1
@@ -200,30 +200,30 @@ plugin_check_status() {
 plugin_get_version() {
     local home_path="$1"
     local version
-    
+
     # Validate home path exists
     [[ ! -d "${home_path}" ]] && return 2
-    
+
     # Check for version file
     if [[ -f "${home_path}/config/buildinfo" ]]; then
-        version=$(grep -E "^product.version=" "${home_path}/config/buildinfo" 2>/dev/null | cut -d= -f2)
+        version=$(grep -E "^product.version=" "${home_path}/config/buildinfo" 2> /dev/null | cut -d= -f2)
         if [[ -n "${version}" ]]; then
             echo "${version}"
             return 0
         fi
     fi
-    
+
     # Alternative: Check setup command
     if [[ -x "${home_path}/setup" ]]; then
         local _oud_ver
-        _oud_ver=$("${home_path}/setup" --version 2>/dev/null | head -1)
+        _oud_ver=$("${home_path}/setup" --version 2> /dev/null | head -1)
         [[ "${_oud_ver}" =~ ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+) ]] && version="${BASH_REMATCH[1]}"
         if [[ -n "${version}" ]]; then
             echo "${version}"
             return 0
         fi
     fi
-    
+
     # No version found - not applicable
     return 1
 }
@@ -240,27 +240,28 @@ plugin_get_metadata() {
     local home_path="$1"
     local version
     local instance_base
-    
+
     # Get version using plugin_get_version
     # Only output version if available (no sentinel strings)
     if version=$(plugin_get_version "${home_path}"); then
         echo "version=${version}"
     fi
-    
+
     echo "type=oud"
-    
+
     # Check for configured instances using instance base
-    instance_base=$(get_oud_instance_base "${home_path}")
-    if [[ $? -eq 0 ]] && [[ -d "${instance_base}" ]]; then
+    local _rc=0
+    instance_base=$(get_oud_instance_base "${home_path}") || _rc=$?
+    if [[ ${_rc} -eq 0 ]] && [[ -d "${instance_base}" ]]; then
         local instance_count=0
         while IFS= read -r -d '' instance_dir; do
-            instance_count=$(( instance_count + 1 ))
-        done < <(find "${instance_base}" -maxdepth 1 -mindepth 1 -type d -print0 2>/dev/null)
+            instance_count=$((instance_count + 1))
+        done < <(find "${instance_base}" -maxdepth 1 -mindepth 1 -type d -print0 2> /dev/null)
         echo "instances=${instance_count}"
     else
         echo "instances=0"
     fi
-    
+
     return 0
 }
 
@@ -284,21 +285,22 @@ plugin_should_show_listener() {
 plugin_discover_instances() {
     local home_path="$1"
     local instance_base
-    
+
     # Get instance base directory using priority order
-    instance_base=$(get_oud_instance_base "${home_path}")
-    if [[ $? -ne 0 ]] || [[ ! -d "${instance_base}" ]]; then
+    local _rc=0
+    instance_base=$(get_oud_instance_base "${home_path}") || _rc=$?
+    if [[ ${_rc} -ne 0 ]] || [[ ! -d "${instance_base}" ]]; then
         # No instance base found
         return 0
     fi
-    
+
     # List instance directories
     while IFS= read -r -d '' instance_dir; do
         local instance_name
         instance_name=$(basename "$instance_dir")
         echo "$instance_name"
-    done < <(find "${instance_base}" -maxdepth 1 -mindepth 1 -type d -print0 2>/dev/null)
-    
+    done < <(find "${instance_base}" -maxdepth 1 -mindepth 1 -type d -print0 2> /dev/null)
+
     return 0
 }
 
@@ -328,13 +330,13 @@ plugin_build_base_path() {
 plugin_build_env() {
     local home_path="$1"
     local instance="${2:-}"
-    
+
     local bin_path
     bin_path=$(plugin_build_bin_path "${home_path}")
-    
+
     local lib_path
     lib_path=$(plugin_build_lib_path "${home_path}")
-    
+
     echo "ORACLE_HOME=${home_path}"
     [[ -n "${instance}" ]] && echo "OUD_INSTANCE=${instance}"
     [[ -n "${bin_path}" ]] && echo "PATH=${bin_path}"
@@ -360,34 +362,35 @@ plugin_build_env() {
 plugin_get_instance_list() {
     local home_path="$1"
     local instance_base
-    
+
     # Get instance base directory using priority order
-    instance_base=$(get_oud_instance_base "${home_path}")
-    if [[ $? -ne 0 ]] || [[ ! -d "${instance_base}" ]]; then
+    local _rc=0
+    instance_base=$(get_oud_instance_base "${home_path}") || _rc=$?
+    if [[ ${_rc} -ne 0 ]] || [[ ! -d "${instance_base}" ]]; then
         # No instance base found - valid for fresh installations
         return 0
     fi
-    
+
     # Enumerate instance directories in instance base
     while IFS= read -r -d '' instance_dir; do
         local instance_name
         instance_name=$(basename "$instance_dir")
-        
+
         # Check instance status
         local status
-        if pgrep -f "org.opends.server.core.DirectoryServer.*${instance_name}" >/dev/null 2>&1; then
+        if pgrep -f "org.opends.server.core.DirectoryServer.*${instance_name}" > /dev/null 2>&1; then
             status="running"
         else
             status="stopped"
         fi
-        
+
         # Build metadata
         local metadata="path=${instance_dir}"
-        
+
         # Output in required format: instance_name|status|additional_metadata
         echo "${instance_name}|${status}|${metadata}"
-    done < <(find "${instance_base}" -maxdepth 1 -mindepth 1 -type d -print0 2>/dev/null)
-    
+    done < <(find "${instance_base}" -maxdepth 1 -mindepth 1 -type d -print0 2> /dev/null)
+
     return 0
 }
 
@@ -423,11 +426,11 @@ plugin_get_display_name() {
 # ------------------------------------------------------------------------------
 plugin_build_bin_path() {
     local oracle_home="$1"
-    
+
     if [[ -d "${oracle_home}/bin" ]]; then
         echo "${oracle_home}/bin"
     fi
-    
+
     return 0
 }
 
@@ -441,11 +444,11 @@ plugin_build_bin_path() {
 # ------------------------------------------------------------------------------
 plugin_build_lib_path() {
     local oracle_home="$1"
-    
+
     if [[ -d "${oracle_home}/lib" ]]; then
         echo "${oracle_home}/lib"
     fi
-    
+
     return 0
 }
 
@@ -476,6 +479,6 @@ plugin_get_required_binaries() {
 # ------------------------------------------------------------------------------
 # Plugin loaded
 # ------------------------------------------------------------------------------
-if declare -f oradba_log >/dev/null 2>&1; then
+if declare -f oradba_log > /dev/null 2>&1; then
     oradba_log DEBUG "OUD plugin loaded (v${plugin_version})"
 fi

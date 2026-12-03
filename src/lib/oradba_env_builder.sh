@@ -915,8 +915,9 @@ oradba_build_environment() {
 
         # Find in oratab
         local oratab_entry
-        oratab_entry=$(oradba_find_sid "$oracle_sid")
-        if [[ $? -eq 0 ]]; then
+        local _rc=0
+        oratab_entry=$(oradba_find_sid "$oracle_sid") || _rc=$?
+        if [[ ${_rc} -eq 0 ]]; then
             IFS='|' read -r sid home _flag <<< "$oratab_entry"
             oracle_home="$home"
 

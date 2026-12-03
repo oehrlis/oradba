@@ -506,6 +506,7 @@ EOF
 
     if [[ "${spfile_backup_enabled}" == "true" ]]; then
         # SPFILE backup enabled - substitute the tag with the command
+        local _rc=0
         sed -e "s@<SPFILE_BACKUP>@${spfile_backup_clause}@g" \
             -e "s@<ALLOCATE_CHANNELS>@${channel_block_escaped}@g" \
             -e "s@<RELEASE_CHANNELS>@${release_block_escaped}@g" \
@@ -530,15 +531,16 @@ EOF
             -e "s@<CUSTOM_PARAM_1>@${custom_param_1}@g" \
             -e "s@<CUSTOM_PARAM_2>@${custom_param_2}@g" \
             -e "s@<CUSTOM_PARAM_3>@${custom_param_3}@g" \
-            "${input_file}" > "${output_file}"
+            "${input_file}" > "${output_file}" || _rc=$?
 
         # Check if sed succeeded
-        if [[ $? -ne 0 ]]; then
+        if [[ ${_rc} -ne 0 ]]; then
             oradba_log ERROR "Template processing failed for: ${input_file}"
             return 1
         fi
     else
         # SPFILE backup disabled - remove lines containing the tag
+        local _rc=0
         sed -e "/<SPFILE_BACKUP>/d" \
             -e "s@<ALLOCATE_CHANNELS>@${channel_block_escaped}@g" \
             -e "s@<RELEASE_CHANNELS>@${release_block_escaped}@g" \
@@ -563,10 +565,10 @@ EOF
             -e "s@<CUSTOM_PARAM_1>@${custom_param_1}@g" \
             -e "s@<CUSTOM_PARAM_2>@${custom_param_2}@g" \
             -e "s@<CUSTOM_PARAM_3>@${custom_param_3}@g" \
-            "${input_file}" > "${output_file}"
+            "${input_file}" > "${output_file}" || _rc=$?
 
         # Check if sed succeeded
-        if [[ $? -ne 0 ]]; then
+        if [[ ${_rc} -ne 0 ]]; then
             oradba_log ERROR "Template processing failed for: ${input_file}"
             return 1
         fi
@@ -832,13 +834,36 @@ execute_parallel_gnu() {
 
     oradba_log INFO "Starting parallel execution (GNU parallel) for ${#sids[@]} SID(s)"
 
-    # Export function and variables for parallel
-    export -f execute_rman_for_sid load_rman_config process_template
-    export OPT_RCV_SCRIPT OPT_CHANNELS OPT_FORMAT OPT_TAG OPT_COMPRESSION OPT_DRY_RUN OPT_VERBOSE
-    export ORADBA_BASE SCRIPT_LOG TEMP_DIR TIMESTAMP
+    # The jobs of GNU parallel run in new shells that only see what is
+    # exported. Exporting three functions was not enough: execute_rman_for_sid
+    # calls oradba_log and other helpers, every job failed with "oradba_log:
+    # command not found" and all SIDs were reported as failed (v1.2.3). Export
+    # every defined function, as env_parallel does, and the globals the job
+    # reads. RMAN_CATALOG is not exported: load_rman_config reads it per SID
+    # in the job, and a connect string may carry a password.
+    local fn
+    while read -r _ _ fn; do
+        # shellcheck disable=SC2163 # export -f takes the function name from fn
+        export -f "${fn}"
+    done < <(declare -F)
+    # Globals by prefix rather than one by one (the job also reads defaults
+    # such as RMAN_BACKUP_PATH); nothing that names a secret, no RMAN_CATALOG
+    local var
+    while read -r var; do
+        case "${var}" in
+            RMAN_CATALOG | *PASS* | *PWD* | *SECRET* | *TOKEN*)
+                oradba_log DEBUG "GNU parallel: not exporting ${var} (may hold a secret)"
+                continue
+                ;;
+        esac
+        # shellcheck disable=SC2163 # export takes the variable name from var
+        export "${var}"
+    done < <(compgen -v | grep -E '^(OPT_|RMAN_|ORADBA_|ORACLE_)')
+    export SCRIPT_LOG TEMP_DIR TIMESTAMP
 
-    # Execute using GNU parallel
-    printf '%s\n' "${sids[@]}" | parallel --will-cite "
+    # Execute using GNU parallel; bash as the job shell - exported functions
+    # do not exist in /bin/sh
+    printf '%s\n' "${sids[@]}" | PARALLEL_SHELL=bash parallel --will-cite "
         if execute_rman_for_sid {} '${OPT_RCV_SCRIPT}'; then
             echo {} >> ${TEMP_DIR}/success.txt
         else

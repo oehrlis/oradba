@@ -54,8 +54,8 @@ oradba_env_output_resolve_oracle_base() {
     local oracle_home="$1"
     local oracle_base="${ORACLE_BASE:-}"
 
-    if [[ -z "${oracle_base}" ]] && command -v derive_oracle_base &>/dev/null; then
-        oracle_base=$(derive_oracle_base "${oracle_home}" 2>/dev/null || true)
+    if [[ -z "${oracle_base}" ]] && command -v derive_oracle_base &> /dev/null; then
+        oracle_base=$(derive_oracle_base "${oracle_home}" 2> /dev/null || true)
     fi
 
     if [[ -z "${oracle_base}" ]]; then
@@ -149,13 +149,13 @@ show_oracle_home_status() {
         fi
     fi
 
-    if command -v execute_plugin_function_v2 &>/dev/null; then
+    if command -v execute_plugin_function_v2 &> /dev/null; then
         local metadata_home="${oracle_home}"
         if [[ -n "${datasafe_home}" ]]; then
             metadata_home="${datasafe_home}"
         fi
         ORADBA_PLUGIN_METADATA_TMP=""
-        execute_plugin_function_v2 "${product_type_lower}" "get_metadata" "${metadata_home}" "ORADBA_PLUGIN_METADATA_TMP" "${instance_name}" 2>/dev/null || true
+        execute_plugin_function_v2 "${product_type_lower}" "get_metadata" "${metadata_home}" "ORADBA_PLUGIN_METADATA_TMP" "${instance_name}" 2> /dev/null || true
         plugin_metadata="${ORADBA_PLUGIN_METADATA_TMP:-}"
         unset ORADBA_PLUGIN_METADATA_TMP
     fi
@@ -202,7 +202,7 @@ show_oracle_home_status() {
     elif [[ -n "${meta_cman_version}" ]]; then
         product_version="${meta_cman_version}"
     else
-        product_version=$(get_oracle_version 2>/dev/null || echo "")
+        product_version=$(get_oracle_version 2> /dev/null || echo "")
     fi
 
     if [[ "${product_version}" == "unknown" || "${product_version}" == "Unknown" ]]; then
@@ -213,17 +213,17 @@ show_oracle_home_status() {
         java_home="${meta_java_home}"
     elif [[ -n "${JAVA_HOME:-}" ]]; then
         java_home="${JAVA_HOME}"
-    elif command -v oradba_resolve_java_home &>/dev/null && [[ -n "${oracle_home}" ]]; then
-        java_home=$(oradba_resolve_java_home "${oracle_home}" 2>/dev/null || true)
+    elif command -v oradba_resolve_java_home &> /dev/null && [[ -n "${oracle_home}" ]]; then
+        java_home=$(oradba_resolve_java_home "${oracle_home}" 2> /dev/null || true)
     fi
 
-    if [[ "${include_instance}" == "true" ]] && command -v oradba_get_product_status &>/dev/null; then
+    if [[ "${include_instance}" == "true" ]] && command -v oradba_get_product_status &> /dev/null; then
         case "${product_type_lower}" in
-            client|iclient|java)
+            client | iclient | java)
                 status=""
                 ;;
             *)
-                status=$(oradba_get_product_status "${product_type}" "${instance_name}" "${oracle_home}" 2>/dev/null || true)
+                status=$(oradba_get_product_status "${product_type}" "${instance_name}" "${oracle_home}" 2> /dev/null || true)
                 if [[ "${status}" == "N/A" ]]; then
                     status=""
                 fi
@@ -262,7 +262,7 @@ show_oracle_home_status() {
         oradba_env_output_kv "CONNECTIONS" "${meta_connections}"
         has_instance=true
     fi
-    
+
     # Display CMAN status details for Data Safe
     if [[ -n "${meta_cman_start_date}" ]]; then
         oradba_env_output_kv "START DATE" "${meta_cman_start_date}"

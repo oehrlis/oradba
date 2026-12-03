@@ -220,7 +220,7 @@ check_archived_version() {
 #           installation so a failed update never leaves a broken prefix (#224)
 # ------------------------------------------------------------------------------
 cleanup() {
-    local rc=$?
+    local rc=$? # exit status of the trapped command - first line of the EXIT trap
     if [[ ${rc} -ne 0 ]] && [[ "${UPDATE_MODE:-false}" == "true" ]] \
         && [[ -n "${BACKUP_DIR:-}" ]] && [[ -d "${BACKUP_DIR}" ]]; then
         log_error "Update failed (exit code ${rc}) - restoring previous installation"
@@ -1118,7 +1118,8 @@ EOF
     fi
 
     # Add oraenv.sh sourcing
-    cat >> "$profile_file" << EOF
+    local _rc=0
+    cat >> "$profile_file" << EOF || _rc=$?
 if [ -f "${install_prefix}/bin/oraenv.sh" ]; then
     # Load first Oracle SID from oratab (silent mode)
     source "${install_prefix}/bin/oraenv.sh" --silent
@@ -1129,7 +1130,7 @@ if [ -f "${install_prefix}/bin/oraenv.sh" ]; then
 fi
 EOF
 
-    if [[ $? -eq 0 ]]; then
+    if [[ ${_rc} -eq 0 ]]; then
         log_info "Profile updated successfully: $profile_file"
         log_info "Backup created: ${profile_file}.backup.$(date +%Y%m%d_%H%M%S)"
         echo ""

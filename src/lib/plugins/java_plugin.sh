@@ -34,46 +34,46 @@ plugin_detect_installation() {
     # Detection probe: no WARN when ORACLE_BASE is unset (runs on every
     # environment load); default per the conventions page (#225)
     local oracle_base="${ORACLE_BASE:-${ORADBA_DEFAULT_ORACLE_BASE:-/u00/app/oracle}}"
-    
+
     # Skip if product directory doesn't exist
     [[ ! -d "${oracle_base}/product" ]] && return 0
-    
+
     # Check for Java installations under $ORACLE_BASE/product/java*
     while IFS= read -r -d '' java_dir; do
         if [[ -x "${java_dir}/bin/java" ]]; then
             java_homes+=("${java_dir}")
         fi
-    done < <(find "${oracle_base}/product" -maxdepth 1 -type d -name "java*" -print0 2>/dev/null)
-    
+    done < <(find "${oracle_base}/product" -maxdepth 1 -type d -name "java*" -print0 2> /dev/null)
+
     # Check for jdk* directories as well
     while IFS= read -r -d '' jdk_dir; do
         if [[ -x "${jdk_dir}/bin/java" ]]; then
             java_homes+=("${jdk_dir}")
         fi
-    done < <(find "${oracle_base}/product" -maxdepth 1 -type d -name "jdk*" -print0 2>/dev/null)
-    
+    done < <(find "${oracle_base}/product" -maxdepth 1 -type d -name "jdk*" -print0 2> /dev/null)
+
     # Check for jre* directories, but ONLY if they are standalone (not inside a JDK)
     while IFS= read -r -d '' jre_dir; do
         # Skip if this is a jre subdirectory within a JDK
         local parent_dir
         parent_dir=$(dirname "${jre_dir}")
-        
+
         # If parent has javac (it's a JDK), skip this JRE
         if [[ -x "${parent_dir}/bin/javac" ]]; then
             continue
         fi
-        
+
         # This is a standalone JRE, include it
         if [[ -x "${jre_dir}/bin/java" ]]; then
             java_homes+=("${jre_dir}")
         fi
-    done < <(find "${oracle_base}/product" -maxdepth 2 -type d -name "jre" -print0 2>/dev/null)
-    
+    done < <(find "${oracle_base}/product" -maxdepth 2 -type d -name "jre" -print0 2> /dev/null)
+
     # Deduplicate and print
     if [[ ${#java_homes[@]} -gt 0 ]]; then
         printf '%s\n' "${java_homes[@]}" | LC_ALL=C sort -u
     fi
-    
+
     return 0
 }
 
@@ -85,15 +85,15 @@ plugin_detect_installation() {
 # ------------------------------------------------------------------------------
 plugin_validate_home() {
     local home_path="$1"
-    
+
     [[ ! -d "${home_path}" ]] && return 1
-    
+
     # Check for bin/java executable
     [[ ! -x "${home_path}/bin/java" ]] && return 1
-    
+
     # Optionally check for bin/javac (JDK vs JRE)
     # For now, accept both JRE and JDK
-    
+
     return 0
 }
 
@@ -123,7 +123,7 @@ plugin_adjust_environment() {
 # ------------------------------------------------------------------------------
 plugin_check_status() {
     local home_path="$1"
-    
+
     if [[ -x "${home_path}/bin/java" ]]; then
         return 0
     else
@@ -141,22 +141,22 @@ plugin_check_status() {
 plugin_get_metadata() {
     local home_path="$1"
     local version
-    
+
     echo "product=java"
-    
+
     # Get version using plugin_get_version
     # Only output version if available (no sentinel strings)
     if version=$(plugin_get_version "${home_path}"); then
         echo "version=${version}"
     fi
-    
+
     # Detect if JDK or JRE
     if [[ -x "${home_path}/bin/javac" ]]; then
         echo "type=JDK"
     else
         echo "type=JRE"
     fi
-    
+
     return 0
 }
 
@@ -204,13 +204,13 @@ plugin_build_base_path() {
 # ------------------------------------------------------------------------------
 plugin_build_env() {
     local home_path="$1"
-    
+
     local bin_path
     bin_path=$(plugin_build_bin_path "${home_path}")
-    
+
     local lib_path
     lib_path=$(plugin_build_lib_path "${home_path}")
-    
+
     echo "JAVA_HOME=${home_path}"
     [[ -n "${bin_path}" ]] && echo "PATH=${bin_path}"
     [[ -n "${lib_path}" ]] && echo "LD_LIBRARY_PATH=${lib_path}"
@@ -249,11 +249,11 @@ plugin_supports_aliases() {
 # ------------------------------------------------------------------------------
 plugin_build_bin_path() {
     local home_path="$1"
-    
+
     if [[ -d "${home_path}/bin" ]]; then
         echo "${home_path}/bin"
     fi
-    
+
     return 0
 }
 
@@ -267,21 +267,21 @@ plugin_build_bin_path() {
 plugin_build_lib_path() {
     local home_path="$1"
     local -a lib_paths=()
-    
+
     # Add server library path if it exists
     [[ -d "${home_path}/lib/server" ]] && lib_paths+=("${home_path}/lib/server")
     [[ -d "${home_path}/lib" ]] && lib_paths+=("${home_path}/lib")
-    
+
     # For older Java versions
     [[ -d "${home_path}/jre/lib/amd64/server" ]] && lib_paths+=("${home_path}/jre/lib/amd64/server")
     [[ -d "${home_path}/jre/lib/amd64" ]] && lib_paths+=("${home_path}/jre/lib/amd64")
-    
+
     # Print paths if any found
     if [[ ${#lib_paths[@]} -gt 0 ]]; then
         local IFS=:
         echo "${lib_paths[*]}"
     fi
-    
+
     return 0
 }
 
@@ -323,35 +323,35 @@ plugin_get_version() {
     local java_bin="${home_path}/bin/java"
     local version_output
     local version
-    
+
     # Check if home path exists
     [[ ! -d "${home_path}" ]] && return 2
-    
+
     # Check if java executable exists
     [[ ! -x "${java_bin}" ]] && return 2
-    
+
     # Get version from java -version (stderr)
     version_output=$("${java_bin}" -version 2>&1 | head -1)
     [[ -z "${version_output}" ]] && return 2
-    
+
     # Parse version from different formats:
     # - Java 8:  java version "1.8.0_291"
     # - Java 11+: openjdk version "17.0.1" or java version "21.0.2"
-    
+
     if [[ "${version_output}" =~ version\ \"([0-9._]+)\" ]]; then
         version="${BASH_REMATCH[1]}"
-        
+
         # Normalize 1.8.0_291 to 8.0.291 for consistency
         if [[ "${version}" =~ ^1\.([0-9]+)\.0_([0-9]+)$ ]]; then
             version="${BASH_REMATCH[1]}.0.${BASH_REMATCH[2]}"
         elif [[ "${version}" =~ ^1\.([0-9]+)\.0$ ]]; then
             version="${BASH_REMATCH[1]}.0.0"
         fi
-        
+
         echo "${version}"
         return 0
     fi
-    
+
     # Version extraction failed
     return 2
 }
@@ -359,6 +359,6 @@ plugin_get_version() {
 # ------------------------------------------------------------------------------
 # Plugin loaded
 # ------------------------------------------------------------------------------
-if declare -f oradba_log >/dev/null 2>&1; then
+if declare -f oradba_log > /dev/null 2>&1; then
     oradba_log DEBUG "Java plugin loaded (v${plugin_version})"
 fi
