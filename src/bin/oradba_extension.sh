@@ -1049,11 +1049,9 @@ cmd_create() {
     if [[ -f "${ext_path}/.extension" ]]; then
         echo "Updating extension metadata..."
         # Update name (support both key=value and key: value formats)
-        sed -i.bak "s/^name[=:].*/name: ${ext_name}/" "${ext_path}/.extension" 2> /dev/null \
-            || sed -i '' "s/^name[=:].*/name: ${ext_name}/" "${ext_path}/.extension" 2> /dev/null
+        sed -i.bak "s/^name[=:].*/name: ${ext_name}/" "${ext_path}/.extension" 2> /dev/null
         # Update version
-        sed -i.bak "s/^version[=:].*/version: ${ext_version}/" "${ext_path}/.extension" 2> /dev/null \
-            || sed -i '' "s/^version[=:].*/version: ${ext_version}/" "${ext_path}/.extension" 2> /dev/null
+        sed -i.bak "s/^version[=:].*/version: ${ext_version}/" "${ext_path}/.extension" 2> /dev/null
         rm -f "${ext_path}/.extension.bak"
 
         echo "  Name:    ${ext_name}"
@@ -1381,8 +1379,7 @@ cmd_add() {
         if [[ -f "${ext_path}/.extension" ]]; then
             # Update or add enabled: true
             if grep -q "^enabled:" "${ext_path}/.extension"; then
-                sed -i.bak "s/^enabled:.*/enabled: true/" "${ext_path}/.extension" 2> /dev/null \
-                    || sed -i '' "s/^enabled:.*/enabled: true/" "${ext_path}/.extension" 2> /dev/null
+                sed -i.bak "s/^enabled:.*/enabled: true/" "${ext_path}/.extension" 2> /dev/null
             else
                 echo "enabled: true" >> "${ext_path}/.extension"
             fi
@@ -1966,8 +1963,7 @@ cmd_enable() {
         # Update existing file
         if grep -q "^enabled:" "${metadata}"; then
             # Replace existing enabled line
-            sed -i.bak "s/^enabled:.*/enabled: true/" "${metadata}" 2> /dev/null \
-                || sed -i '' "s/^enabled:.*/enabled: true/" "${metadata}" 2> /dev/null
+            sed -i.bak "s/^enabled:.*/enabled: true/" "${metadata}" 2> /dev/null
         else
             # Add enabled line
             echo "enabled: true" >> "${metadata}"
@@ -2055,8 +2051,7 @@ cmd_disable() {
         # Update existing file
         if grep -q "^enabled:" "${metadata}"; then
             # Replace existing enabled line
-            sed -i.bak "s/^enabled:.*/enabled: false/" "${metadata}" 2> /dev/null \
-                || sed -i '' "s/^enabled:.*/enabled: false/" "${metadata}" 2> /dev/null
+            sed -i.bak "s/^enabled:.*/enabled: false/" "${metadata}" 2> /dev/null
         else
             # Add enabled line
             echo "enabled: false" >> "${metadata}"

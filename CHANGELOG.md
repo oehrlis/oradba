@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `oradba_extension.sh` (`create`, `add`, `enable`, `disable`): the BSD-only `sed -i` fallback (empty suffix
+  argument) after `sed -i.bak` is removed - it broke with GNU sed first in PATH; `sed -i.bak` plus `rm` covers
+  both. The coding guidance in `.github/workflows/claude.yml` now names `perl -pi -e` or `sed -i.bak`.
+
 ### Removed
 
 - `.github/workflows/claude-code-review.yml` (decision Stefan 2026-12-03): the `code-review` plugin cannot be

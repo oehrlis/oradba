@@ -133,7 +133,7 @@ jobs:
             - All output via LogMessage wrapper - no bare echo/printf.
             - Required flags: `--dry-run` | `--delete` | `--yes` | `--help`.
             - Secrets via `op read "op://vault/item/field"` - never hardcoded.
-            - macOS/BSD target: `sed -i ''`, no `grep -P`, no GNU `date` flags.
+            - macOS/BSD target: `perl -pi -e` or `sed -i.bak`, no `grep -P`, no GNU `date` flags.
             - Error output to stderr: `echo "ERROR: ..." >&2`.
             - ShellCheck must pass without warnings.
             - shfmt-conformant formatting.
