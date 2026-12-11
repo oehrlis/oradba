@@ -5,7 +5,7 @@
 # Used by scripts/select_tests.sh for smart test selection.
 #
 # Architecture: Registry API + Plugin System + Environment Builder
-# Test Coverage: 1749 tests across 60 test files
+# Test Coverage: 1875 tests across 62 test files
 # ------------------------------------------------------------------------------
 
 # Tests that always run regardless of changes (core functionality)
@@ -128,6 +128,12 @@ mappings:
 
   src/bin/oradba_datapatch.sh:
     - test_db_lifecycle.bats
+
+  src/bin/oradba_backup_report.sh:
+    - test_oradba_backup_report.bats
+
+  src/etc/oradba_backup_report.conf.example:
+    - test_oradba_backup_report.bats
 
   src/lib/oradba_db_lifecycle.sh:
     - test_db_lifecycle.bats
