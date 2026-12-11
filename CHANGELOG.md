@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `oradba_backup_report.sh` (backup schedule and runtime observability, v1.3.0 phase 1 of 8): subcommands
+  `collect`, `merge`, `render`, `show`, `gaps` with option checks, `--help` per subcommand, `--dry-run`, `--yes`,
+  `--config`. Config cascade code default -> environment -> `oradba_backup_report.conf` -> command line; an unknown
+  value is an error, never a silent default. Template `src/etc/oradba_backup_report.conf.example`. BasEnv mode is
+  detected and only recorded. The subcommands themselves follow in phases 2-7 - until then each fails with exit 2
+  and names its phase. 32 bats tests.
+
 ### Fixed
 
 - `oradba_extension.sh` (`create`, `add`, `enable`, `disable`): the BSD-only `sed -i` fallback (empty suffix
