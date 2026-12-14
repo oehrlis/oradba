@@ -15,8 +15,8 @@
 #                                     = no instance
 #                <SID>.jobs           BR_JOB rows of the controlfile query
 #                <SID>.catalog_jobs   BR_JOB rows of the catalog query
-#                <SID>.arc            BR_ARC rows (phase 3)
-#                <SID>.cur            BR_CUR rows (phase 3)
+#                <SID>.arc            BR_ARC rows (controlfile or catalog)
+#                <SID>.cur            BR_CUR rows (controlfile)
 #                catalog_fail         catalog connect fails (ORA-12154)
 #                local_fail           controlfile query fails (ORA-01219)
 # Reference..: https://github.com/oehrlis/oradba

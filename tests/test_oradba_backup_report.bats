@@ -14,7 +14,8 @@
 #              command line), BasEnv detection. Phase 2: collect - crontab
 #              parser (unit tests via source), source resolution, fragment
 #              writer against a mock sqlplus and crontab
-#              (tests/fixtures/backup_report). Every run starts from an empty
+#              (tests/fixtures/backup_report). Phase 3: archivelog
+#              condensation (gaps, lag). Every run starts from an empty
 #              environment (env -i) - the developer shell exports ORADBA_*
 #              variables that no target host has.
 # Reference..: https://github.com/oehrlis/oradba
@@ -69,8 +70,13 @@ br() {
 }
 
 @test "conventions: no bare echo or printf outside the bootstrap and --version" {
-    # usage() writes heredocs; echo only before oradba_common.sh is loaded
-    run grep -nE '^[[:space:]]*(echo|printf) ' "${SCRIPT}"
+    # usage() writes heredocs; echo only before oradba_common.sh is loaded.
+    # The awk program of br_archivelog_json (printf is awk there) is cut out.
+    local shell_only="${TMP}/shell_only.sh"
+    sed "/awk -F '|' '\$/,/^        }')\"\$/d" "${SCRIPT}" > "${shell_only}"
+    run grep -c "printf \"{" "${shell_only}"
+    [ "$output" -eq 0 ]
+    run grep -nE '^[[:space:]]*(echo|printf) ' "${shell_only}"
     [ "$status" -eq 0 ]
     [ "${#lines[@]}" -eq 3 ]
     [[ "${lines[0]}" == *'echo "ERROR: bash 4.0+ required'*'>&2' ]]
@@ -529,7 +535,7 @@ parse_cron() {
     [ "$output" = "null RUNNING null" ]
     run grep -c 'v\$rman_backup_job_details' "${MOCK}/calls.log"
     [ "$output" -eq 1 ]
-    run grep -c 'SYSDATE - 28$' "${MOCK}/calls.log"
+    run grep -c 'start_time > SYSDATE - 28$' "${MOCK}/calls.log"
     [ "$output" -eq 1 ]
 }
 
@@ -541,7 +547,9 @@ parse_cron() {
     fragment_of FREE
     run jq -r '.meta.collect_days' "${FRAG}"
     [ "$output" = "7" ]
-    run grep -c 'SYSDATE - 7$' "${MOCK}/calls.log"
+    run grep -c 'start_time > SYSDATE - 7$' "${MOCK}/calls.log"
+    [ "$output" -eq 1 ]
+    run grep -c 'next_time > SYSDATE - 7$' "${MOCK}/calls.log"
     [ "$output" -eq 1 ]
 }
 
@@ -561,7 +569,12 @@ parse_cron() {
     [ "$output" -eq 1 ]
     run grep '^ARGV:.*S3cretPw' "${MOCK}/calls.log"
     [ "$status" -eq 1 ]
+    # jobs and archivelog from the catalog, by DBID; current sequence local
     run grep -c 'WHERE dbid = 1234567890' "${MOCK}/calls.log"
+    [ "$output" -eq 2 ]
+    run grep -c 'FROM   rc_backup_archivelog_details' "${MOCK}/calls.log"
+    [ "$output" -eq 1 ]
+    run grep -c 'FROM   v\$archived_log' "${MOCK}/calls.log"
     [ "$output" -eq 1 ]
     run grep -c 'S3cretPw' "${FRAG}"
     [ "$output" -eq 0 ]
@@ -666,4 +679,84 @@ parse_cron() {
     [ "$status" -eq 0 ]
     run grep -c "^SID: FREE HOME: ${OH}\$" "${MOCK}/calls.log"
     [ "$output" -ge 2 ]
+}
+
+# --- collect: archivelog condensation (phase 3) -------------------------------
+
+# Condense rows with the script function, print {"archivelog": ...}
+condense() {
+    run env -i PATH="${PATH}" HOME="${HOME_DIR}" ORADBA_NO_COLOR=1 bash -c 'source "$1"
+        br_archivelog_json "$2"; printf "{ \"archivelog\": %s }\n" "${BR_JSON_ARC}"
+        printf "%s\n" "${BR_ARC_SUMMARY}" > "$3"' _ "${SCRIPT}" "$1" "${TMP}/summary"
+    [ "$status" -eq 0 ]
+    printf '%s\n' "$output" > "${TMP}/arc.json"
+    jq -e . "${TMP}/arc.json" > /dev/null
+}
+
+@test "archivelog: gaps per thread, duplicates once, lag from the current sequence" {
+    command -v jq > /dev/null || skip "jq not installed (fragment checks need it)"
+    local rows
+    rows=$'BR_ARC|1|13|2026-12-01T03:00:00|2026-12-01T04:00:00\n'
+    rows+=$'BR_ARC|1|10|2026-12-01T00:00:00|2026-12-01T01:00:00\n'
+    rows+=$'BR_ARC|1|11|2026-12-01T01:00:00|2026-12-01T02:00:00\n'
+    rows+=$'BR_ARC|1|11|2026-12-01T01:00:00|2026-12-01T02:00:00\n'
+    rows+=$'BR_ARC|1|14|2026-12-01T04:00:00|2026-12-01T05:00:00\n'
+    rows+=$'BR_ARC|1|17|2026-12-01T07:00:00|2026-12-01T08:00:00\n'
+    rows+=$'BR_ARC|2|5|2026-11-30T23:00:00|2026-12-01T09:00:00\n'
+    rows+=$'BR_ARC|2|6|2026-12-01T09:00:00|2026-12-01T10:00:00\n'
+    rows+=$'BR_CUR|1|20\nBR_CUR|2|6\nBR_CUR|3|9\nnoise line\nORA-00942: x'
+    condense "${rows}"
+    run jq -r '.archivelog | [.window_first_time, .window_next_time, .seq_count, .thread_count]
+        | map(tostring) | join(" ")' "${TMP}/arc.json"
+    [ "$output" = "2026-11-30T23:00:00 2026-12-01T10:00:00 7 3" ]
+    run jq -r '.archivelog.gaps[] | [.thread, .gap_start_seq, .gap_end_seq, .gap_after_time]
+        | map(tostring) | join(" ")' "${TMP}/arc.json"
+    [ "${lines[0]}" = "1 12 12 2026-12-01T02:00:00" ]
+    [ "${lines[1]}" = "1 15 16 2026-12-01T05:00:00" ]
+    [ "${#lines[@]}" -eq 2 ]
+    run jq -r '.archivelog.backup_lag[] | [.thread, .last_backed_up_seq, .current_seq, .lag]
+        | map(tostring) | join(" ")' "${TMP}/arc.json"
+    [ "${lines[0]}" = "1 17 20 3" ]
+    [ "${lines[1]}" = "2 6 6 0" ]
+    [ "${lines[2]}" = "3 null 9 null" ]
+    run cat "${TMP}/summary"
+    [ "${lines[0]}" = "1 17 20 3 2" ]
+    [ "${lines[2]}" = "3 null 9 null 0" ]
+}
+
+@test "archivelog: no rows is an empty window, not an error" {
+    command -v jq > /dev/null || skip "jq not installed (fragment checks need it)"
+    condense ""
+    run jq -c '.archivelog' "${TMP}/arc.json"
+    [ "$output" = '{"window_first_time":null,"window_next_time":null,"seq_count":0,"thread_count":0,"gaps":[],"backup_lag":[]}' ]
+}
+
+@test "archivelog: sequences sort numerically, not as text" {
+    command -v jq > /dev/null || skip "jq not installed (fragment checks need it)"
+    condense $'BR_ARC|1|1000|a|b\nBR_ARC|1|999|a|b\nBR_ARC|1|998|a|b\nBR_CUR|1|1000'
+    run jq -c '[.archivelog.gaps, .archivelog.backup_lag[0].lag]' "${TMP}/arc.json"
+    [ "$output" = '[[],0]' ]
+}
+
+@test "collect: fragment carries the archivelog object, lag and gaps are logged" {
+    command -v jq > /dev/null || skip "jq not installed (fragment checks need it)"
+    mock_world
+    cp "${FIX}/FREE.arc" "${FIX}/FREE.cur" "${MOCK}/"
+    br collect --out "${OUT}"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"FREE: thread 1 has 1 gap(s) in the backed-up sequences (last 105, current 109, lag 4)"* ]]
+    fragment_of FREE
+    run jq -c '.archivelog | [.seq_count, .thread_count, .gaps, .backup_lag]' "${FRAG}"
+    [ "$output" = '[4,1,[{"thread":1,"gap_start_seq":102,"gap_end_seq":103,"gap_after_time":"2026-12-01T12:00:00"}],[{"thread":1,"last_backed_up_seq":105,"current_seq":109,"lag":4}]]' ]
+    # the archivelog query is scoped to the current incarnation
+    run grep -c 'resetlogs_change# = 1$' "${MOCK}/calls.log"
+    [ "$output" -eq 1 ]
+}
+
+@test "collect: a thread without archivelog backup is a WARN" {
+    mock_world
+    printf 'BR_CUR|1|50\n' > "${MOCK}/FREE.cur"
+    br collect --out "${OUT}"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"FREE: thread 1 has no archivelog backup in the last 28 days (current sequence 50)"* ]]
 }

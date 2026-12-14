@@ -22,6 +22,8 @@
 #                                     resolution (catalog/controlfile), job
 #                                     runtimes (SQL 9.1), fragment writer
 #                                     (phase 2)
+#              2026.12.14 oes 1.3.0 - collect: archivelog backup window, gaps
+#                                     and lag per thread (SQL 9.2/9.3, phase 3)
 # Reference..: https://github.com/oehrlis/oradba
 # License....: Apache License Version 2.0, January 2004 as shown
 #              at http://www.apache.org/licenses/
@@ -79,6 +81,8 @@ BR_RMAN_CONF=""
 BR_DB_NAME=""
 BR_DBID=""
 BR_RESETLOGS=""
+BR_JSON_ARC=""
+BR_ARC_SUMMARY=""
 declare -a BR_SCHED=()
 declare -a BR_ORATAB_SIDS=()
 declare -A BR_ORATAB_HOME=()
@@ -1051,21 +1055,140 @@ ORDER  BY start_time;"
 }
 
 # ------------------------------------------------------------------------------
+# Function: br_arc_sql
+# Purpose.: SQL for the backed-up archivelog sequences (spec 9.2)
+# Args....: $1 - controlfile | catalog
+#           $2 - DBID (catalog only)
+#           $3 - RESETLOGS_CHANGE# of the current incarnation
+# Returns.: 0
+# Output..: Sets BR_RET; rows are BR_ARC|thread|sequence|first_time|next_time
+# Notes...: Filtered on NEXT_TIME (the spec names COMPLETION_TIME, which the
+#           detail view may not carry - to confirm in the Docker test) and on
+#           the current incarnation, so sequences restarted by a RESETLOGS
+#           never show up as a gap.
+# ------------------------------------------------------------------------------
+br_arc_sql() {
+    local source="$1" dbid="${2:-}" resetlogs="$3" view filter=""
+    if [[ "${source}" == "catalog" ]]; then
+        view="rc_backup_archivelog_details"
+        filter="db_key IN (SELECT db_key FROM rc_database WHERE dbid = ${dbid}) AND "
+    else
+        view="v\$backup_archivelog_details"
+    fi
+    BR_RET="SELECT 'BR_ARC|' || thread# || '|' || sequence#
+       || '|' || TO_CHAR(first_time, 'YYYY-MM-DD\"T\"HH24:MI:SS')
+       || '|' || TO_CHAR(next_time, 'YYYY-MM-DD\"T\"HH24:MI:SS')
+FROM   ${view}
+WHERE  ${filter}resetlogs_change# = ${resetlogs}
+AND    next_time > SYSDATE - $((10#${ORADBA_BR_DAYS}))
+ORDER  BY thread#, sequence#;"
+    return 0
+}
+
+# ------------------------------------------------------------------------------
+# Function: br_cur_sql
+# Purpose.: SQL for the current archived sequence per thread (spec 9.3)
+# Args....: None
+# Returns.: 0
+# Output..: Sets BR_RET; rows are BR_CUR|thread|max_sequence
+# Notes...: Always from the local controlfile (V$ARCHIVED_LOG, current
+#           incarnation) - decision 3 of the spec, also with a catalog source.
+# ------------------------------------------------------------------------------
+br_cur_sql() {
+    BR_RET="SELECT 'BR_CUR|' || thread# || '|' || MAX(sequence#)
+FROM   v\$archived_log
+WHERE  resetlogs_change# = (SELECT resetlogs_change# FROM v\$database)
+GROUP  BY thread#
+ORDER  BY thread#;"
+    return 0
+}
+
+# ------------------------------------------------------------------------------
+# Function: br_archivelog_json
+# Purpose.: Condense the BR_ARC and BR_CUR rows into the archivelog object
+#           (spec section 10)
+# Args....: $1 - Rows (BR_ARC / BR_CUR lines, other lines are ignored)
+# Returns.: 0
+# Output..: Sets BR_JSON_ARC (JSON object, indented for the fragment) and
+#           BR_ARC_SUMMARY (one line per thread: thread last current lag gaps)
+# Notes...: Per thread: distinct backed-up sequences; every missing run
+#           between the lowest and highest one is a gap, gap_after_time is the
+#           next_time of the sequence before the hole. backup_lag = current
+#           sequence - highest backed-up sequence; null when either side is
+#           missing. sort + awk, no jq.
+# ------------------------------------------------------------------------------
+br_archivelog_json() {
+    local rows="$1" out
+    out="$(sort -t '|' -k2,2n -k3,3n <<< "${rows}" | awk -F '|' '
+        function jstr(v) { return (v == "" ? "null" : "\"" v "\"") }
+        $1 == "BR_ARC" && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ {
+            t = $2 + 0; q = $3 + 0
+            thr[t] = 1
+            if (wf == "" || $4 < wf) wf = $4
+            if (wn == "" || $5 > wn) wn = $5
+            if ((t, q) in seen) { if ($5 > nxt[t, q]) nxt[t, q] = $5; next }
+            seen[t, q] = 1; nxt[t, q] = $5; cnt++
+            if (t in last && q > last[t] + 1) {
+                ng++; gt[ng] = t; gs[ng] = last[t] + 1; ge[ng] = q - 1; ga[ng] = nxt[t, last[t]]
+                tgaps[t]++
+            }
+            last[t] = q
+            next
+        }
+        $1 == "BR_CUR" && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ { thr[$2 + 0] = 1; cur[$2 + 0] = $3 + 0 }
+        END {
+            n = 0
+            for (t in thr) { n++; tl[n] = t + 0 }
+            for (i = 2; i <= n; i++) { v = tl[i]; for (j = i - 1; j >= 1 && tl[j] > v; j--) tl[j + 1] = tl[j]; tl[j + 1] = v }
+            printf "{\n    \"window_first_time\": %s,\n    \"window_next_time\": %s,\n", jstr(wf), jstr(wn)
+            printf "    \"seq_count\": %d,\n    \"thread_count\": %d,\n    \"gaps\": [", cnt, n
+            for (i = 1; i <= ng; i++) {
+                printf "%s\n      { \"thread\": %d, \"gap_start_seq\": %d, \"gap_end_seq\": %d, \"gap_after_time\": %s }", \
+                    (i > 1 ? "," : ""), gt[i], gs[i], ge[i], jstr(ga[i])
+            }
+            printf "%s],\n    \"backup_lag\": [", (ng > 0 ? "\n    " : "")
+            for (i = 1; i <= n; i++) {
+                t = tl[i]
+                lb = (t in last) ? last[t] : "null"
+                cs = (t in cur) ? cur[t] : "null"
+                lg = ((t in last) && (t in cur)) ? cur[t] - last[t] : "null"
+                printf "%s\n      { \"thread\": %d, \"last_backed_up_seq\": %s, \"current_seq\": %s, \"lag\": %s }", \
+                    (i > 1 ? "," : ""), t, lb, cs, lg
+                sm = sm "BR_SUM " t " " lb " " cs " " lg " " (tgaps[t] + 0) "\n"
+            }
+            printf "%s]\n  }\n", (n > 0 ? "\n    " : "")
+            printf "%s", sm
+        }')"
+    BR_JSON_ARC=""
+    BR_ARC_SUMMARY=""
+    local line
+    while IFS= read -r line; do
+        if [[ "${line}" == "BR_SUM "* ]]; then
+            BR_ARC_SUMMARY+="${BR_ARC_SUMMARY:+$'\n'}${line#BR_SUM }"
+        else
+            BR_JSON_ARC+="${BR_JSON_ARC:+$'\n'}${line}"
+        fi
+    done <<< "${out}"
+    return 0
+}
+
+# ------------------------------------------------------------------------------
 # Function: br_query_source
 # Purpose.: Run the data queries of one source and keep the BR_ rows
 # Args....: $1 - SID
 #           $2 - Oracle home
 #           $3 - controlfile | catalog
+#           $4 - Queries to run: any of jobs arc cur (cur: controlfile only)
 # Returns.: 0 when the script ran to its end marker, 1 otherwise (reason in
 #           BR_RET)
-# Output..: Sets BR_ROWS (the BR_* lines of the output)
+# Output..: Appends the BR_* lines of the output to BR_ROWS
 # Notes...: The catalog connect goes to sqlplus on stdin, never on the command
 #           line, and is never logged. The end marker proves that every query
 #           ran: a failed CONNECT leaves it out even when sqlplus exits 0.
 # ------------------------------------------------------------------------------
 br_query_source() {
-    local sid="$1" home="$2" source="$3" out rc=0 connect="CONNECT / AS SYSDBA" header queries end_view
-    BR_ROWS=""
+    local sid="$1" home="$2" source="$3" wanted="$4" out rc=0 connect="CONNECT / AS SYSDBA" header queries=""
+    local end_view part rows=""
     br_sql_header
     header="${BR_RET}"
     if [[ "${source}" == "catalog" ]]; then
@@ -1074,8 +1197,14 @@ br_query_source() {
     else
         end_view="v\$instance"
     fi
-    br_jobs_sql "${source}" "${BR_DBID}"
-    queries="${BR_RET}"
+    for part in ${wanted}; do
+        case "${part}" in
+            jobs) br_jobs_sql "${source}" "${BR_DBID}" ;;
+            arc) br_arc_sql "${source}" "${BR_DBID}" "${BR_RESETLOGS}" ;;
+            cur) br_cur_sql ;;
+        esac
+        queries+="${queries:+$'\n'}${BR_RET}"
+    done
     out="$(br_sqlplus "${sid}" "${home}" << EOF
 ${header}
 WHENEVER SQLERROR EXIT FAILURE
@@ -1089,7 +1218,7 @@ EOF
     while IFS= read -r line; do
         case "${line}" in
             BR_END) ended="true" ;;
-            BR_*) BR_ROWS+="${BR_ROWS:+$'\n'}${line}" ;;
+            BR_*) rows+="${rows:+$'\n'}${line}" ;;
         esac
     done <<< "${out}"
     if ((rc != 0)) || [[ "${ended}" != "true" ]]; then
@@ -1097,6 +1226,7 @@ EOF
         BR_RET="${source} query failed (sqlplus rc ${rc}, ${BR_RET})"
         return 1
     fi
+    BR_ROWS+="${BR_ROWS:+${rows:+$'\n'}}${rows}"
     return 0
 }
 
@@ -1163,7 +1293,7 @@ br_job_class() {
 #           $4 - Source (controlfile | catalog)
 #           $5 - Degraded reason (empty = not degraded)
 # Returns.: 0
-# Output..: Sets BR_JSON; reads BR_SCHED, BR_ROWS, BR_DB_NAME
+# Output..: Sets BR_JSON, BR_ARC_SUMMARY; reads BR_SCHED, BR_ROWS, BR_DB_NAME
 # ------------------------------------------------------------------------------
 br_fragment_json() {
     local sid="$1" host="$2" generated="$3" source="$4" reason="$5"
@@ -1246,7 +1376,11 @@ br_fragment_json() {
         sep=","
     done <<< "${BR_ROWS}"
     [[ -n "${sep}" ]] && json+=$'\n'"  "
-    json+="]"$'\n'"}"
+    json+="],"$'\n'
+
+    # archivelog: condensed in shell (spec section 10)
+    br_archivelog_json "${BR_ROWS}"
+    json+="  \"archivelog\": ${BR_JSON_ARC}"$'\n'"}"
     if ((incr > 0)); then
         oradba_log INFO "${sid}: ${incr} DB INCR job(s) kept as incr_unknown - the level 0/1 split by crontab" \
             "slot follows in phase 4"
@@ -1290,6 +1424,35 @@ br_write_fragment() {
 }
 
 # ------------------------------------------------------------------------------
+# Function: br_log_archivelog
+# Purpose.: Report the archivelog backup state of a SID
+# Args....: $1 - SID
+# Returns.: 0
+# Output..: INFO per thread; WARN for a thread without backed-up sequence or
+#           with gaps (thresholds are judged by the gaps subcommand, phase 7)
+# ------------------------------------------------------------------------------
+br_log_archivelog() {
+    local sid="$1" line thread last current lag gaps
+    if [[ -z "${BR_ARC_SUMMARY}" ]]; then
+        oradba_log WARN "${sid}: no archived log and no archivelog backup in the window"
+        return 0
+    fi
+    while read -r thread last current lag gaps; do
+        if [[ "${last}" == "null" ]]; then
+            oradba_log WARN "${sid}: thread ${thread} has no archivelog backup in the last ${ORADBA_BR_DAYS} days" \
+                "(current sequence ${current})"
+        elif ((gaps > 0)); then
+            oradba_log WARN "${sid}: thread ${thread} has ${gaps} gap(s) in the backed-up sequences" \
+                "(last ${last}, current ${current}, lag ${lag})"
+        else
+            oradba_log INFO "${sid}: thread ${thread} archivelog backup lag ${lag}" \
+                "(last ${last}, current ${current})"
+        fi
+    done <<< "${BR_ARC_SUMMARY}"
+    return 0
+}
+
+# ------------------------------------------------------------------------------
 # Function: br_collect_sid
 # Purpose.: Collect one SID and write its fragment
 # Args....: $1 - SID
@@ -1316,12 +1479,14 @@ br_collect_sid() {
     oradba_log DEBUG "${sid}: database ${BR_DB_NAME}, DBID ${BR_DBID}, resetlogs SCN ${BR_RESETLOGS}"
     br_sid_base "${home}"
     base="${BR_RET}"
+    BR_ROWS=""
     br_catalog_connect "${sid}" "${base}" || rc=$?
     case "${rc}" in
         0)
-            if br_query_source "${sid}" "${home}" catalog; then
+            if br_query_source "${sid}" "${home}" catalog "jobs arc"; then
                 source="catalog"
             else
+                BR_ROWS=""
                 reason="catalog unreachable: ${BR_RET}"
             fi
             ;;
@@ -1330,7 +1495,9 @@ br_collect_sid() {
     if [[ -n "${reason}" ]]; then
         oradba_log WARN "${sid}: ${reason} - falling back to the controlfile (source_degraded)"
     fi
-    if [[ "${source}" == "controlfile" ]] && ! br_query_source "${sid}" "${home}" controlfile; then
+    local wanted="cur"
+    [[ "${source}" == "controlfile" ]] && wanted="jobs arc cur"
+    if ! br_query_source "${sid}" "${home}" controlfile "${wanted}"; then
         oradba_log WARN "${sid}: ${BR_RET} - no datapoint"
         return 1
     fi
@@ -1340,6 +1507,7 @@ br_collect_sid() {
     local file="${ORADBA_BR_REPORT_DIR}/backup_report_${host}_${sid}_${stamp}.json"
     br_write_fragment "${file}" "${BR_JSON}" || return 1
     oradba_log INFO "${sid}: ${file} (source ${source}${reason:+, degraded})"
+    br_log_archivelog "${sid}"
     return 0
 }
 
