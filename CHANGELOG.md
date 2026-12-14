@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   range, with the `next_time` before the hole) and `backup_lag[]` per thread (`null` when a thread has no backup
   in the window). collect logs the lag per thread; a thread with gaps or without backup is a WARN (thresholds
   follow with `gaps` in phase 7). 5 new bats tests.
+- Docker integration test (`make test-docker`, Oracle Free): `collect` against the real views after a level 0
+  and an archivelog backup, OPEN and MOUNTED - job records, archivelog window, lag 0, no gaps (#244). One RMAN
+  session is one row in `V$RMAN_BACKUP_JOB_DETAILS`: an archivelog backup inside the level 0 run shows up only
+  as the `DB INCR` job, so the test runs them as two sessions, like two cron jobs.
 - `aud_splunk_at_detection_remove.sql`: cleanup counterpart of `aud_splunk_at_detection_setup.sql`. Disables
   (`NOAUDIT POLICY`) and drops (`DROP AUDIT POLICY`) the unified audit policy `ODB_SPLUNK_SESSION_AUD` and removes
   the logon trigger, the sync procedure and the scheduler job. Idempotent; reports every missing object. The

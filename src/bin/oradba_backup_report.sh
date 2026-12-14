@@ -1062,8 +1062,7 @@ ORDER  BY start_time;"
 #           $3 - RESETLOGS_CHANGE# of the current incarnation
 # Returns.: 0
 # Output..: Sets BR_RET; rows are BR_ARC|thread|sequence|first_time|next_time
-# Notes...: Filtered on NEXT_TIME (the spec names COMPLETION_TIME, which the
-#           detail view may not carry - to confirm in the Docker test) and on
+# Notes...: Filtered on NEXT_TIME (the spec names COMPLETION_TIME) and on
 #           the current incarnation, so sequences restarted by a RESETLOGS
 #           never show up as a gap.
 # ------------------------------------------------------------------------------
