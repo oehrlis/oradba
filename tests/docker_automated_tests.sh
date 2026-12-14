@@ -1595,6 +1595,133 @@ print_summary() {
 }
 
 # ------------------------------------------------------------------------------
+# Test: Backup report collect against real V$ views (#244)
+# ------------------------------------------------------------------------------
+
+# Run SQL as sysdba, output to the results file; rc of sqlplus
+br_sysdba() {
+    sqlplus -s / as sysdba >> "$TEST_RESULTS_FILE" 2>&1 << EOF
+WHENEVER SQLERROR EXIT FAILURE
+$1
+EXIT
+EOF
+}
+
+# Run collect into a fresh directory; sets BR_RC, BR_FRAG (fragment file)
+br_collect_run() {
+    local out="$1"
+    rm -rf "${out:?}"
+    mkdir -p "$out"
+    BR_RC=0
+    "$INSTALL_PREFIX/bin/oradba_backup_report.sh" collect --sid "$ORACLE_SID" --days 1 --out "$out" \
+        >> "$TEST_RESULTS_FILE" 2>&1 || BR_RC=$?
+    BR_FRAG="$(find "$out" -name "backup_report_*_${ORACLE_SID}_*.json" -type f | head -n 1)"
+}
+
+# Value of a "key": number field from the fragment (first match)
+br_num() {
+    sed -n "s/.*\"$2\": \\([0-9][0-9]*\\).*/\\1/p" "$1" | head -n 1
+}
+
+test_backup_report() {
+    log_section "BACKUP REPORT TESTS (collect against V\$ views)"
+
+    test_start "Backup report tool installed"
+    if [[ ! -x "$INSTALL_PREFIX/bin/oradba_backup_report.sh" ]]; then
+        test_fail "oradba_backup_report.sh not installed"
+        return 0
+    fi
+    if [[ -z "$ORACLE_SID" ]] || ! command -v rman &> /dev/null; then
+        test_skip "needs ORACLE_SID and rman - skipping backup report tests"
+        return 0
+    fi
+    test_pass "oradba_backup_report.sh found"
+
+    # The test container is thrown away afterwards: archivelog mode and two
+    # backups give the views real rows
+    test_start "Archivelog mode and a level 0 + archivelog backup"
+    local log_mode
+    log_mode="$(echo "SELECT log_mode FROM v\$database;" | sqlplus -s / as sysdba 2>&1 | tr -d '[:space:]')"
+    if [[ "$log_mode" != *NOARCHIVELOG* ]] \
+        || br_sysdba "SHUTDOWN IMMEDIATE
+STARTUP MOUNT
+ALTER DATABASE ARCHIVELOG;
+ALTER DATABASE OPEN;
+ALTER PLUGGABLE DATABASE ALL OPEN;"; then
+        # Two RMAN sessions like two cron jobs: one session is one row in
+        # V$RMAN_BACKUP_JOB_DETAILS - an archivelog backup inside the level 0
+        # run would only show up as part of the DB INCR job
+        local rc_inc0=0 rc_arc=0
+        rman target / >> "$TEST_RESULTS_FILE" 2>&1 << 'EOF' || rc_inc0=$?
+SQL 'ALTER SYSTEM ARCHIVE LOG CURRENT';
+SQL 'ALTER SYSTEM ARCHIVE LOG CURRENT';
+BACKUP INCREMENTAL LEVEL 0 DATABASE;
+EXIT
+EOF
+        rman target / >> "$TEST_RESULTS_FILE" 2>&1 << 'EOF' || rc_arc=$?
+BACKUP ARCHIVELOG ALL;
+EXIT
+EOF
+        if [[ "$rc_inc0" -eq 0 && "$rc_arc" -eq 0 ]]; then
+            test_pass "backups taken (level 0, then archivelog)"
+        else
+            test_fail "RMAN backup failed: level 0 rc $rc_inc0, archivelog rc $rc_arc (see results file)"
+            return 0
+        fi
+    else
+        test_fail "could not switch to ARCHIVELOG"
+        return 0
+    fi
+
+    local out=/tmp/oradba_br_test
+    test_start "collect on an OPEN database writes a fragment"
+    br_collect_run "$out"
+    if [[ "$BR_RC" -eq 0 && -n "$BR_FRAG" ]]; then
+        test_pass "fragment $(basename "$BR_FRAG")"
+    else
+        test_fail "collect rc $BR_RC, fragment '${BR_FRAG}'"
+        return 0
+    fi
+    cat "$BR_FRAG" >> "$TEST_RESULTS_FILE"
+
+    test_start "fragment: controlfile source, job records from V\$RMAN_BACKUP_JOB_DETAILS"
+    if grep -q '"source": "controlfile"' "$BR_FRAG" \
+        && grep -q '"class": "incr_unknown", "input_type": "DB INCR"' "$BR_FRAG" \
+        && grep -q '"class": "arc", "input_type": "ARCHIVELOG"' "$BR_FRAG" \
+        && grep -q '"status": "COMPLETED"' "$BR_FRAG"; then
+        test_pass "DB INCR and ARCHIVELOG jobs, COMPLETED"
+    else
+        test_fail "expected job records missing (fragment in results file)"
+    fi
+
+    test_start "fragment: archivelog window from V\$BACKUP_ARCHIVELOG_DETAILS, lag 0 after the backup"
+    local seq_count lag
+    seq_count="$(br_num "$BR_FRAG" seq_count)"
+    lag="$(br_num "$BR_FRAG" lag)"
+    if [[ "${seq_count:-0}" -ge 2 && "$lag" == "0" ]] && grep -q '"gaps": \[\]' "$BR_FRAG"; then
+        test_pass "seq_count $seq_count, lag $lag, no gaps"
+    else
+        test_fail "seq_count '${seq_count}', lag '${lag}' (expected >= 2 and 0, no gaps)"
+    fi
+
+    test_start "collect on a MOUNTED database (controlfile views only)"
+    if br_sysdba "SHUTDOWN IMMEDIATE
+STARTUP MOUNT"; then
+        br_collect_run "$out"
+        if [[ "$BR_RC" -eq 0 && -n "$BR_FRAG" ]] && grep -q '"input_type": "DB INCR"' "$BR_FRAG"; then
+            test_pass "fragment written in MOUNTED state"
+        else
+            test_fail "collect in MOUNTED state: rc $BR_RC, fragment '${BR_FRAG}'"
+        fi
+    else
+        test_fail "could not mount the database"
+    fi
+    br_sysdba "ALTER DATABASE OPEN;
+ALTER PLUGGABLE DATABASE ALL OPEN;" || log_error "could not reopen the database"
+    rm -rf "${out:?}"
+}
+
+# ------------------------------------------------------------------------------
 # Main Execution
 # ------------------------------------------------------------------------------
 
@@ -1629,6 +1756,7 @@ main() {
     test_help_system
     test_configuration_files
     test_database_operations
+    test_backup_report
     
     # Print summary
     print_summary
