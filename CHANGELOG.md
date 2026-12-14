@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `tests/test_db_lifecycle.bats` left `src/etc/sid.TDB.conf` in the checkout after every run (#245): the
+  default `ORADBA_AUTO_CREATE_SID_CONFIG=true` created it below `ORADBA_BASE/etc`. The test switches the
+  auto-creation off, a regression test checks the source tree, and `make clean-test-configs` removes TDB too.
 - shellcheck 0.12 compatibility (no behaviour change): `.shellcheckrc` no longer sets the unknown `severity=`
   directive (SC1107; severity stays `-S warning` on the command line in Makefile and CI); `grep -q/-m` fed by
   a pipe is now fed by a here-string or process substitution (SC2337) and `cp -r` is `cp -R` (SC2336) in
