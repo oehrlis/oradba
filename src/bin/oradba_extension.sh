@@ -338,7 +338,7 @@ download_github_release() {
     fi
 
     # Verify it's a valid gzip file
-    if ! file "${output_file}" | grep -q "gzip compressed"; then
+    if ! grep -q "gzip compressed" <<< "$(file "${output_file}")"; then
         echo "ERROR: Downloaded file is not a valid gzip archive" >&2
         echo "File type: $(file "${output_file}")" >&2
         return 1
@@ -1688,7 +1688,7 @@ cmd_validate_all() {
         name="$(get_extension_name "${ext_path}")"
         echo -e "${CYAN}${name}${NC} (${ext_path})"
 
-        if validate_extension "${ext_path}" 2>&1 | grep -q "Warning"; then
+        if grep -q "Warning" <<< "$(validate_extension "${ext_path}" 2>&1)"; then
             warnings=$((warnings + 1))
         else
             passed=$((passed + 1))

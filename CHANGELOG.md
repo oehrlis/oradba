@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- shellcheck 0.12 compatibility (no behaviour change): `.shellcheckrc` no longer sets the unknown `severity=`
+  directive (SC1107; severity stays `-S warning` on the command line in Makefile and CI); `grep -q/-m` fed by
+  a pipe is now fed by a here-string or process substitution (SC2337) and `cp -r` is `cp -R` (SC2336) in
+  `src/bin` (check, datasafe_debug, dbclone, extension, install, lsnrctl, version, oraup), `scripts/` and
+  `tests/test_extensions.bats`.
 - `aud_splunk_at_detection_setup.sql`: the audit policy `ODB_SPLUNK_SESSION_AUD` was created and enabled without
   a cleanup, violating the AUDIT/NOAUDIT pairing. The new `aud_splunk_at_detection_remove.sql` closes the pair;
   the setup header points to it. The setup script itself is unchanged in behaviour.

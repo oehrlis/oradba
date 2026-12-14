@@ -536,11 +536,11 @@ EOF
 
 @test "migrated functions use get_extension_property internally" {
     # Verify by checking the functions call get_extension_property
-    function_body "${ORADBA_SRC_BASE}/lib/extensions.sh" get_extension_name | grep -q "get_extension_property "
+    grep -q "get_extension_property " <<< "$(function_body "${ORADBA_SRC_BASE}/lib/extensions.sh" get_extension_name)"
     
-    function_body "${ORADBA_SRC_BASE}/lib/extensions.sh" get_extension_version | grep -q "get_extension_property "
+    grep -q "get_extension_property " <<< "$(function_body "${ORADBA_SRC_BASE}/lib/extensions.sh" get_extension_version)"
     
-    function_body "${ORADBA_SRC_BASE}/lib/extensions.sh" get_extension_priority | grep -q "get_extension_property "
+    grep -q "get_extension_property " <<< "$(function_body "${ORADBA_SRC_BASE}/lib/extensions.sh" get_extension_priority)"
 }
 
 # ==============================================================================

@@ -4,7 +4,8 @@
 
 # Set minimum severity level to warning (ignore info and style issues)
 # This matches the CI pipeline: shellcheck -x -S warning
-severity=warning
+# The severity is passed on the command line (-S warning) by the Makefile and CI;
+# the "severity=" directive is unknown to shellcheck 0.12 (SC1107), so it is not set here.
 
 # Disable checks that are false positives for BATS test files or library patterns
 # SC1091: Can't follow sourced files in test context

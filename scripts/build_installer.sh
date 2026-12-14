@@ -88,7 +88,7 @@ TEMP_TAR_DIR="${BUILD_DIR}/tar_staging"
 mkdir -p "$TEMP_TAR_DIR"
 
 # Copy src contents
-cp -r src/* "$TEMP_TAR_DIR/"
+cp -R src/* "$TEMP_TAR_DIR/"
 
 # Remove MkDocs-specific files not needed in installation
 rm -rf "$TEMP_TAR_DIR/doc/javascripts"
@@ -262,7 +262,7 @@ tar -czf "$DIST_TARBALL" \
 echo "Creating SQL distribution tarball..."
 SQL_TAR_DIR="${BUILD_DIR}/sql_staging"
 mkdir -p "${SQL_TAR_DIR}/oradba"
-cp -r src/sql "${SQL_TAR_DIR}/oradba/"
+cp -R src/sql "${SQL_TAR_DIR}/oradba/"
 tar -czf "$SQL_DIST_TARBALL" \
     --exclude='.git' \
     --exclude='*.log' \

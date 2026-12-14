@@ -1543,7 +1543,7 @@ backup_installation() {
 
     log_info "Creating backup: $backup_dir" >&2
 
-    if ! cp -r "$install_dir" "$backup_dir"; then
+    if ! cp -R "$install_dir" "$backup_dir"; then
         log_error "Failed to create backup" >&2
         return 1
     fi
@@ -2165,7 +2165,7 @@ extract_github_release() {
         api_response=$(curl -sL https://api.github.com/repos/oehrlis/oradba/releases/latest)
 
         # Check for API errors (rate limiting, etc.)
-        if echo "$api_response" | grep -q '"message".*"API rate limit exceeded"'; then
+        if grep -q '"message".*"API rate limit exceeded"' <<< "$api_response"; then
             log_error "GitHub API rate limit exceeded"
             log_info "You can either:"
             log_info "  1. Wait a few minutes and try again"
@@ -2416,10 +2416,10 @@ fi
 
 # Copy files
 log_info "Installing files..."
-cp -r "$TEMP_DIR"/* "$INSTALL_PREFIX/"
+cp -R "$TEMP_DIR"/* "$INSTALL_PREFIX/"
 # Also copy hidden files (like .oradba.checksum)
 for _f in "$TEMP_DIR"/.[!.]*; do
-    [[ -e "$_f" ]] && cp -r "$_f" "$INSTALL_PREFIX/"
+    [[ -e "$_f" ]] && cp -R "$_f" "$INSTALL_PREFIX/"
 done
 unset _f
 

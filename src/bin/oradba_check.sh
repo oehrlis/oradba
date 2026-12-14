@@ -710,7 +710,7 @@ check_database_connectivity() {
         log_debug "PMON process detected for SID '${ORACLE_SID}'"
 
         # Try to connect
-        if timeout 5 sqlplus -S / as sysdba <<< "SELECT 'CONNECTION_OK' FROM DUAL;" 2>&1 | grep -q "CONNECTION_OK"; then
+        if grep -q "CONNECTION_OK" <<< "$(timeout 5 sqlplus -S / as sysdba <<< "SELECT 'CONNECTION_OK' FROM DUAL;" 2>&1)"; then
             log_pass "Database connection successful"
             log_debug "sysdba connection succeeded"
 

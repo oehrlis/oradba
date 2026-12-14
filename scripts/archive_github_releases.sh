@@ -144,7 +144,7 @@ archive_release() {
     current_body=$(gh release view "${version}" --repo "${REPO}" --json body -q .body)
 
     # Skip if already archived
-    if echo "${current_body}" | grep -q "Archived Release" 2> /dev/null; then
+    if grep -q "Archived Release" <<< "${current_body}" 2> /dev/null; then
         echo -e "  ${YELLOW}⏭  Already archived, skipping${NC}"
         return 0
     fi

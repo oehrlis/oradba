@@ -299,7 +299,7 @@ ALTER DATABASE OPEN;"
     fi
 
     local data_dir
-    data_dir="$(sed -n 's/^FILE=//p' <<< "${meta}" | grep -m1 -E '/system01\.dbf$' | xargs dirname 2> /dev/null || true)"
+    data_dir="$(grep -m1 -E '/system01\.dbf$' < <(sed -n 's/^FILE=//p' <<< "${meta}") | xargs dirname 2> /dev/null || true)"
     {
         echo "# OraDBA clone source - written by ${SCRIPT_NAME} ${VERSION} on $(date '+%Y-%m-%d %H:%M:%S')"
         echo "# Parsed by ${SCRIPT_NAME} duplicate, never sourced."

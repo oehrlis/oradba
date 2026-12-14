@@ -116,7 +116,7 @@ prepare_docs() {
     done
 
     if [[ -d "${DOCS_DIR}/images" ]]; then
-        cp -r "${DOCS_DIR}/images" "${TMP_DOCS_DIR}/" 2> /dev/null || true
+        cp -R "${DOCS_DIR}/images" "${TMP_DOCS_DIR}/" 2> /dev/null || true
     fi
 }
 

@@ -364,7 +364,7 @@ show_status() {
     # Get listener status
     oradba_log DEBUG "${SCRIPT_NAME}: show_status() - Executing lsnrctl status to check if running"
     local not_running=0
-    lsnrctl status "${listener_name}" 2>&1 | grep -q "is not running" || not_running=$?
+    grep -q "is not running" <<< "$(lsnrctl status "${listener_name}" 2>&1)" || not_running=$?
     oradba_log DEBUG "${SCRIPT_NAME}: show_status() - 'not running' check result: ${not_running}"
 
     if [[ ${not_running} -eq 0 ]]; then

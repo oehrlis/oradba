@@ -299,9 +299,9 @@ if [[ -n "${DATASAFE_BASE:-}" ]]; then
             echo "${output}"
 
             # Check for READY status
-            if echo "${output}" | grep -qiE "READY|running|started"; then
+            if grep -qiE "READY|running|started" <<< "${output}"; then
                 print_success "Service appears to be RUNNING (found READY/running/started)"
-            elif echo "${output}" | grep -qiE "not running|stopped|TNS-"; then
+            elif grep -qiE "not running|stopped|TNS-" <<< "${output}"; then
                 print_warning "Service appears to be STOPPED"
             else
                 print_warning "Status is unclear from output"

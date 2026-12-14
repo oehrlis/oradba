@@ -324,7 +324,7 @@ check_additional_files() {
             fi
 
             # Skip if file is in checksum list
-            if echo "${checksummed_files}" | grep -qxF "${rel_path}"; then
+            if grep -qxF "${rel_path}" <<< "${checksummed_files}"; then
                 continue
             fi
 
@@ -495,7 +495,7 @@ check_extension_checksums() {
 
                 while IFS= read -r -d '' file; do
                     local rel_path="${file#./}"
-                    if ! echo "${checksummed_files}" | grep -qxF "${rel_path}"; then
+                    if ! grep -qxF "${rel_path}" <<< "${checksummed_files}"; then
                         additional_files+=("${rel_path}")
                     fi
                 done < <(find "${dir}" -type f ! -name ".*" -print0 2> /dev/null)

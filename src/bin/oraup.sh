@@ -221,7 +221,7 @@ should_show_listener_section() {
     fi
 
     # Check for running listeners using cached process list
-    if grep "[t]nslsnr" <<< "$process_list" | grep -qv "datasafe\|oracle_cman_home"; then
+    if grep -qv "datasafe\|oracle_cman_home" < <(grep "[t]nslsnr" <<< "$process_list"); then
         return 0
     fi
 
@@ -370,7 +370,7 @@ show_oracle_status_registry() {
     local has_database_listeners=false
 
     # Check if any database listeners are actually running (using cached process list)
-    if grep "[t]nslsnr" <<< "$process_list" | grep -qv "datasafe\|oracle_cman_home"; then
+    if grep -qv "datasafe\|oracle_cman_home" < <(grep "[t]nslsnr" <<< "$process_list"); then
         has_database_listeners=true
     fi
 
@@ -477,7 +477,7 @@ show_oracle_status_registry() {
                         LD_LIBRARY_PATH="${listener_home}/lib:${LD_LIBRARY_PATH}" \
                         "${listener_home}/bin/lsnrctl" status "$listener_name" 2> /dev/null)
 
-                    if echo "$lsnr_output" | grep -qi "STATUS of the LISTENER"; then
+                    if grep -qi "STATUS of the LISTENER" <<< "$lsnr_output"; then
                         lsnr_status="up"
 
                         # Extract all ports from Listening Endpoints
