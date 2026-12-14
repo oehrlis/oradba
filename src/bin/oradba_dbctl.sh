@@ -5,14 +5,15 @@
 # Name.......: oradba_dbctl.sh
 # Author.....: Stefan Oehrli (oes) stefan.oehrli@oradba.ch
 # Editor.....: Stefan Oehrli
-# Date.......: 2026.12.02
-# Revision...: 1.2.0
+# Date.......: 2026.12.14
+# Revision...: 1.3.0
 # Purpose....: Database start/stop control script for Oracle instances
 # Notes......: Can be used interactively or in runlevel/systemd scripts
 #              Honors oratab :Y flag by default, supports explicit SID override
 #              Requires oracle user privileges
 #              status --check SID: health probe with exit codes like Oracle's
-#              checkDBStatus.sh (container healthcheck, monitoring)
+#              checkDBStatus.sh (container healthcheck, monitoring), plus
+#              exit 6 for an open instance whose archiver is stuck (#246)
 # Usage......: oradba_dbctl.sh {start|stop|restart|status} [SID1 SID2 ...]
 # Reference..: https://github.com/oehrlis/oradba
 # License....: Apache License Version 2.0, January 2004 as shown
@@ -66,6 +67,8 @@ fi
 ORADBA_DEBUG="${ORADBA_DEBUG:-false}"
 DEFAULT_SHUTDOWN_TIMEOUT=180
 SHUTDOWN_TIMEOUT=${ORADBA_SHUTDOWN_TIMEOUT:-$DEFAULT_SHUTDOWN_TIMEOUT}
+DEFAULT_CHECK_TIMEOUT=30
+CHECK_TIMEOUT=${ORADBA_CHECK_TIMEOUT:-$DEFAULT_CHECK_TIMEOUT}
 FORCE_MODE=false
 OPEN_PDBS=false
 CHECK_MODE=false
@@ -118,13 +121,17 @@ Examples:
     ${SCRIPT_NAME} --debug start ORCL       # Start with debug logging
     ORADBA_DEBUG=true ${SCRIPT_NAME} status # Status with debug logging
 
-Exit codes of status --check (those of Oracle checkDBStatus.sh):
+Exit codes of status --check (those of Oracle checkDBStatus.sh, plus 6):
     0   healthy: PRIMARY or SNAPSHOT STANDBY READ WRITE with all PDBs READ WRITE,
         PHYSICAL STANDBY READ ONLY with all PDBs READ ONLY
     1   database role other than PRIMARY, PHYSICAL or SNAPSHOT STANDBY
     2   not open as the role requires, or instance only STARTED (NOMOUNT)
     3   sqlplus error: no connection, instance down, environment not found
     5   instance MOUNTED or a PDB MOUNTED
+    6   open but stuck, reason after "STUCK:" - instance SUSPENDED, archiver
+        STOPPED/FAILED, local archive destination in ERROR, recovery area
+        full (standby READ ONLY: only SUSPENDED and recovery area full),
+        or no answer within ORADBA_CHECK_TIMEOUT seconds
     64  invalid call (--check without status or without exactly one SID)
 
 Start behaviour:
@@ -135,6 +142,8 @@ Start behaviour:
 Environment Variables:
     ORADBA_DEBUG               Enable debug logging (true/false)
     ORADBA_SHUTDOWN_TIMEOUT    Shutdown timeout in seconds (default: ${DEFAULT_SHUTDOWN_TIMEOUT})
+    ORADBA_CHECK_TIMEOUT       status --check: seconds per query before exit 6
+                               (default: ${DEFAULT_CHECK_TIMEOUT}, 0 = no limit)
     ORADBA_LOG                 Log directory (default: /var/log/oracle)
     ORATAB                     Path to oratab file (default: /etc/oratab)
 
@@ -513,6 +522,68 @@ EOF
 }
 
 # ------------------------------------------------------------------------------
+# Function: check_sql
+# Purpose.: Run one SQL script as SYSDBA for the health probe, time limited
+# Args....: $1 - SQL text (sqlplus stdin)
+# Returns.: sqlplus exit code, 124 when CHECK_TIMEOUT expired
+# Output..: sqlplus output
+# Notes...: While the instance is SUSPENDED even a SYSDBA query hangs (19.27,
+#           measured 2026-12-14) - a probe without a limit never answers.
+#           CHECK_TIMEOUT 0: no limit (main sets it when there is no timeout
+#           command, with a WARN).
+# ------------------------------------------------------------------------------
+check_sql() {
+    if [[ "${CHECK_TIMEOUT}" != "0" ]]; then
+        timeout "${CHECK_TIMEOUT}" "${ORACLE_HOME}/bin/sqlplus" -s -L / as sysdba <<< "$1"
+    else
+        "${ORACLE_HOME}/bin/sqlplus" -s -L / as sysdba <<< "$1"
+    fi
+}
+
+# ------------------------------------------------------------------------------
+# Function: check_stuck_reasons
+# Purpose.: Reasons why an OPEN instance cannot work although it is open
+# Args....: $1 - Database role (v$database.database_role)
+#           $2 - STUCK row: database_status|archiver|log_mode|dest_errors|fra_full
+# Returns.: 0 always
+# Output..: Comma separated reasons, empty when the instance is not stuck
+# Notes...: A PHYSICAL STANDBY gets only SUSPENDED and recovery area full -
+#           its archiver and local destinations follow redo apply, not the
+#           primary's log switches. A missing row (query not answered) is a
+#           reason itself: the probe must not pass on what it did not see.
+#           Archiver, destination and recovery area count only in ARCHIVELOG
+#           mode (SE2 and EE alike, the views are the same).
+# ------------------------------------------------------------------------------
+check_stuck_reasons() {
+    local role="$1" row="$2"
+    local db_status archiver log_mode dest_err fra_full reasons=""
+
+    # strip blanks except inside "INSTANCE RECOVERY"
+    row="${row//[$'\t\r\n']/}"
+    row="${row## }"
+    if [[ -z "${row// /}" ]]; then
+        echo "archiver state not readable"
+        return 0
+    fi
+    IFS='|' read -r db_status archiver log_mode dest_err fra_full <<< "${row}"
+    dest_err="${dest_err// /}"
+    fra_full="${fra_full// /}"
+
+    [[ "${db_status}" == "ACTIVE" ]] || reasons+=", instance ${db_status:-unknown}"
+    if [[ "${log_mode}" == "ARCHIVELOG" ]]; then
+        if [[ "${role}" != "PHYSICAL STANDBY" ]]; then
+            case "${archiver}" in
+                STOPPED | FAILED) reasons+=", archiver ${archiver}" ;;
+                *) ;;
+            esac
+            [[ "${dest_err:-0}" == "0" ]] || reasons+=", ${dest_err} archive destination(s) in ERROR"
+        fi
+        [[ "${fra_full:-0}" == "0" ]] || reasons+=", recovery area full"
+    fi
+    echo "${reasons#, }"
+}
+
+# ------------------------------------------------------------------------------
 # Function: check_status
 # Purpose.: Health probe for one instance, result as exit code
 # Args....: $1 - Database SID
@@ -522,11 +593,16 @@ EOF
 #           2 not open as the role requires, or instance STARTED (NOMOUNT)
 #           3 sqlplus error (no connection, instance down, no environment)
 #           5 instance MOUNTED or a PDB MOUNTED
-# Output..: One status line to stdout
+#           6 instance OPEN but stuck: SUSPENDED, archiver STOPPED/FAILED,
+#             local archive destination in ERROR, recovery area full, or
+#             no answer within CHECK_TIMEOUT seconds (#246)
+# Output..: One status line to stdout, reasons of 6 after "STUCK:"
 # Notes...: Codes of Oracle's checkDBStatus.sh (4 is its Data Guard observer
-#           check, not used here). Stricter than Oracle: every PDB must be
-#           open as the role requires, not just one, and NOMOUNT is 2.
-#           Connects with / as sysdba - no OPS$ account, no password.
+#           check, not used here; 6 is OraDBA's own). Stricter than Oracle:
+#           every PDB must be open as the role requires, not just one, and
+#           NOMOUNT is 2. Precedence: 3, 2 (NOMOUNT), 1, 5 (instance), 6,
+#           5 (PDB), 2. Connects with / as sysdba - no OPS$ account, no
+#           password.
 # ------------------------------------------------------------------------------
 check_status() {
     local sid="$1"
@@ -537,16 +613,19 @@ check_status() {
         return 3
     fi
 
-    local out="" rc=0
-    out="$(
-        "${ORACLE_HOME}/bin/sqlplus" -s -L / as sysdba << 'EOF'
+    local out="" rc=0 sql_inst=""
+    IFS= read -r -d '' sql_inst << 'EOF' || true
 WHENEVER SQLERROR EXIT 3
 WHENEVER OSERROR EXIT 3
 SET HEADING OFF FEEDBACK OFF PAGESIZE 0 LINESIZE 200 TRIMOUT ON TAB OFF
 SELECT 'INSTANCE=' || status FROM v$instance;
 EXIT;
 EOF
-    )" || rc=$?
+    out="$(check_sql "${sql_inst}")" || rc=$?
+    if [[ ${rc} -eq 124 ]]; then
+        echo "${sid}: STUCK: no answer within ${CHECK_TIMEOUT} s (instance suspended or hung?)"
+        return 6
+    fi
     local inst_status
     inst_status="$(sed -n 's/^INSTANCE=//p' <<< "${out}" | tr -d '[:space:]')"
     if [[ ${rc} -ne 0 || -z "${inst_status}" ]]; then
@@ -558,10 +637,10 @@ EOF
         return 2
     fi
 
-    # MOUNTED and OPEN both answer v$database and v$pdbs
-    rc=0
-    out="$(
-        "${ORACLE_HOME}/bin/sqlplus" -s -L / as sysdba << 'EOF'
+    # MOUNTED and OPEN both answer v$database and v$pdbs (quoted heredocs:
+    # the v$ names must reach sqlplus unexpanded; read returns 1 at EOF)
+    local sql="" sql_stuck=""
+    IFS= read -r -d '' sql << 'EOF' || true
 WHENEVER SQLERROR EXIT 3
 WHENEVER OSERROR EXIT 3
 SET HEADING OFF FEEDBACK OFF PAGESIZE 0 LINESIZE 200 TRIMOUT ON TAB OFF
@@ -569,9 +648,27 @@ SELECT 'DB=' || open_mode || '|' || database_role FROM v$database;
 SELECT 'PDBS=' || COUNT(*) FROM v$pdbs WHERE name <> 'PDB$SEED' AND open_mode <> 'READ WRITE';
 SELECT 'PDBRO=' || COUNT(*) FROM v$pdbs WHERE open_mode NOT LIKE 'READ ONLY%';
 SELECT 'PDBMOUNTED=' || COUNT(*) FROM v$pdbs WHERE open_mode = 'MOUNTED';
-EXIT;
 EOF
-    )" || rc=$?
+    # An open instance can still be stuck (#246): suspended, archiver
+    # stopped, local archive destination in ERROR, recovery area full. It
+    # stays READ WRITE and the queries above see nothing. Asked only when
+    # OPEN - a MOUNTED standby stays a plain 5, without this query.
+    if [[ "${inst_status}" == "OPEN" ]]; then
+        IFS= read -r -d '' sql_stuck << 'EOF' || true
+SELECT 'STUCK=' || i.database_status || '|' || i.archiver || '|' || d.log_mode || '|' ||
+       (SELECT COUNT(*) FROM v$archive_dest a
+         WHERE a.status = 'ERROR' AND a.target = 'PRIMARY' AND a.destination IS NOT NULL) || '|' ||
+       (SELECT COUNT(*) FROM v$recovery_file_dest f
+         WHERE f.space_limit > 0 AND f.space_used - f.space_reclaimable >= f.space_limit)
+  FROM v$instance i, v$database d;
+EOF
+    fi
+    rc=0
+    out="$(check_sql "${sql}${sql_stuck}EXIT;")" || rc=$?
+    if [[ ${rc} -eq 124 ]]; then
+        echo "${sid}: ${inst_status} STUCK: no answer within ${CHECK_TIMEOUT} s (instance suspended or hung?)"
+        return 6
+    fi
     if [[ ${rc} -ne 0 ]]; then
         echo "${sid}: sqlplus error ($(oradba_sql_error "${out}" "${rc}"))"
         return 3
@@ -584,12 +681,23 @@ EOF
     pdbs_not_ro="$(sed -n 's/^PDBRO=//p' <<< "${out}" | tr -d '[:space:]')"
     pdbs_mounted="$(sed -n 's/^PDBMOUNTED=//p' <<< "${out}" | tr -d '[:space:]')"
 
-    echo "${sid}: ${inst_status} ${open_mode} ${role} (PDBs not READ WRITE: ${pdbs_not_rw:-?}, MOUNTED: ${pdbs_mounted:-?})"
+    local stuck=""
+    if [[ "${inst_status}" == "OPEN" ]]; then
+        stuck="$(check_stuck_reasons "${role}" "$(sed -n 's/^STUCK=//p' <<< "${out}")")"
+    fi
+
+    echo "${sid}: ${inst_status} ${open_mode} ${role} (PDBs not READ WRITE: ${pdbs_not_rw:-?}, MOUNTED: ${pdbs_mounted:-?})${stuck:+ STUCK: ${stuck}}"
     case "${role}" in
         PRIMARY | "PHYSICAL STANDBY" | "SNAPSHOT STANDBY") ;;
         *) return 1 ;;
     esac
-    if [[ "${inst_status}" == "MOUNTED" || "${pdbs_mounted:-0}" != "0" ]]; then
+    if [[ "${inst_status}" == "MOUNTED" ]]; then
+        return 5
+    fi
+    if [[ -n "${stuck}" ]]; then
+        return 6
+    fi
+    if [[ "${pdbs_mounted:-0}" != "0" ]]; then
         return 5
     fi
     if [[ "${role}" == "PHYSICAL STANDBY" ]]; then
@@ -683,6 +791,14 @@ if [[ "${CHECK_MODE}" == "true" ]]; then
     if [[ "${ACTION}" != "status" || ${#SIDS[@]} -ne 1 ]]; then
         echo "ERROR: --check needs: ${SCRIPT_NAME} status --check <SID> (exactly one SID)" >&2
         exit 64
+    fi
+    if [[ ! "${CHECK_TIMEOUT}" =~ ^[0-9]+$ ]]; then
+        echo "ERROR: ORADBA_CHECK_TIMEOUT must be a number of seconds (0 = no limit): ${CHECK_TIMEOUT}" >&2
+        exit 64
+    fi
+    if [[ "${CHECK_TIMEOUT}" != "0" ]] && ! command -v timeout > /dev/null 2>&1; then
+        echo "WARN: no timeout command - status --check runs without a time limit" >&2
+        CHECK_TIMEOUT=0
     fi
     check_rc=0
     check_status "${SIDS[0]}" || check_rc=$?
