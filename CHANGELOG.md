@@ -7,9 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
 ### Added
 
-- `oradba_backup_report.sh` (backup schedule and runtime observability, v1.3.0 phase 1 of 8): subcommands
+- `oradba_dbctl.sh status --check`: exit code 6 for an OPEN instance that cannot work (#246). It stayed `READ WRITE`
+  and the probe returned 0 while sessions hung on "log file switch (archiving needed)". One more row as SYSDBA:
+  `database_status` not `ACTIVE` (SUSPENDED), and in ARCHIVELOG mode archiver `STOPPED`/`FAILED`, a local archive
+  destination in `ERROR` or a full recovery area. The status line names every reason after `STUCK:`. A PHYSICAL
+  STANDBY READ ONLY is checked only for SUSPENDED and a full recovery area; a MOUNTED instance (standby without Data
+  Guard) stays 5 and is not asked. New `ORADBA_CHECK_TIMEOUT` (default 30 s, `0` = no limit, anything else than a
+  number is exit 64): while SUSPENDED even the SYSDBA query hangs, so no answer in time is 6 as well; without a
+  `timeout` command the probe says so on stderr. Verified on 19.27 (seclab): recovery area below its usage ->
+  6 with `archiver FAILED, 1 archive destination(s) in ERROR, recovery area full`, back to 0 once the archiver
+  resumed; `ALTER SYSTEM SUSPEND` -> 6 after 30 s, RESUME -> 0. 17 new bats tests.
+- `oradba_backup_report.sh` (**preview** - phases 1-5 of 8: `collect`, `merge` and `show` work, `render` and `gaps`
+  fail with exit 2 and name their phase) (backup schedule and runtime observability, v1.3.0 phase 1 of 8): subcommands
   `collect`, `merge`, `render`, `show`, `gaps` with option checks, `--help` per subcommand, `--dry-run`, `--yes`,
   `--config`. Config cascade code default -> environment -> `oradba_backup_report.conf` -> command line; an unknown
   value is an error, never a silent default. Template `src/etc/oradba_backup_report.conf.example`. BasEnv mode is
@@ -62,6 +75,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Data Safe plugin: the `setup.py` status and version fallbacks called `python3` in a bare assignment - without
+  python3, or with a `setup.py` that exits non-zero, a caller under `set -e` aborted. Without python3 the status
+  fallback is now skipped and named at TRACE, both calls end in `|| true`. The six tests with a Python `setup.py`
+  mock skip with that reason when python3 is missing (found in a clean Oracle Linux 9 container, 6 red tests).
 - `tests/test_db_lifecycle.bats` left `src/etc/sid.TDB.conf` in the checkout after every run (#245): the
   default `ORADBA_AUTO_CREATE_SID_CONFIG=true` created it below `ORADBA_BASE/etc`. The test switches the
   auto-creation off, a regression test checks the source tree, and `make clean-test-configs` removes TDB too.
