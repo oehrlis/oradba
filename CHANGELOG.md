@@ -39,6 +39,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and an archivelog backup, OPEN and MOUNTED - job records, archivelog window, lag 0, no gaps (#244). One RMAN
   session is one row in `V$RMAN_BACKUP_JOB_DETAILS`: an archivelog backup inside the level 0 run shows up only
   as the `DB INCR` job, so the test runs them as two sessions, like two cron jobs.
+- `oradba_backup_report.sh collect` (phase 4 of 8): `DB INCR` jobs get their class from the nearest `inc0` or
+  `inc1` crontab slot of the same SID whose nominal start lies within `ORADBA_BR_SLOT_TOLERANCE_MIN` (default 90)
+  of the job start, across midnight, with cron day rules (dom OR dow when both are set). No slot in reach, or an
+  inc0 and an inc1 slot equally near, leaves `incr_unknown` and a WARN with the count - never a guess. Date
+  arithmetic in pure bash (no GNU/BSD `date`). 7 new bats tests.
 - `aud_splunk_at_detection_remove.sql`: cleanup counterpart of `aud_splunk_at_detection_setup.sql`. Disables
   (`NOAUDIT POLICY`) and drops (`DROP AUDIT POLICY`) the unified audit policy `ODB_SPLUNK_SESSION_AUD` and removes
   the logon trigger, the sync procedure and the scheduler job. Idempotent; reports every missing object. The
