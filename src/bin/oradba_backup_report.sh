@@ -24,6 +24,8 @@
 #                                     (phase 2)
 #              2026.12.14 oes 1.3.0 - collect: archivelog backup window, gaps
 #                                     and lag per thread (SQL 9.2/9.3, phase 3)
+#              2026.12.14 oes 1.3.0 - collect: DB INCR jobs classed inc0/inc1
+#                                     by the nearest crontab slot (phase 4)
 # Reference..: https://github.com/oehrlis/oradba
 # License....: Apache License Version 2.0, January 2004 as shown
 #              at http://www.apache.org/licenses/
@@ -83,6 +85,11 @@ BR_DBID=""
 BR_RESETLOGS=""
 BR_JSON_ARC=""
 BR_ARC_SUMMARY=""
+BR_WHY=""
+BR_Y=""
+BR_M=""
+BR_D=""
+BR_WD=""
 declare -a BR_SCHED=()
 declare -a BR_ORATAB_SIDS=()
 declare -A BR_ORATAB_HOME=()
@@ -1264,14 +1271,131 @@ br_json_num() {
 }
 
 # ------------------------------------------------------------------------------
+# Function: br_days_from_civil
+# Purpose.: Day number of a calendar date (days since 1970-01-01)
+# Args....: $1 - Year, $2 - Month (1-12), $3 - Day (1-31)
+# Returns.: 0
+# Output..: Sets BR_VAL
+# Notes...: Pure integer arithmetic (H. Hinnant, days_from_civil) - no GNU or
+#           BSD date needed, the same result on Linux, AIX and macOS.
+# ------------------------------------------------------------------------------
+br_days_from_civil() {
+    local y=$((10#$1)) m=$((10#$2)) d=$((10#$3)) era yoe doy doe
+    ((m <= 2)) && y=$((y - 1))
+    era=$(((y >= 0 ? y : y - 399) / 400))
+    yoe=$((y - era * 400))
+    doy=$(((153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1))
+    doe=$((yoe * 365 + yoe / 4 - yoe / 100 + doy))
+    BR_VAL=$((era * 146097 + doe - 719468))
+    return 0
+}
+
+# ------------------------------------------------------------------------------
+# Function: br_civil_from_days
+# Purpose.: Calendar date and weekday of a day number
+# Args....: $1 - Days since 1970-01-01
+# Returns.: 0
+# Output..: Sets BR_Y, BR_M, BR_D and BR_WD (0 = Sunday)
+# ------------------------------------------------------------------------------
+br_civil_from_days() {
+    local z=$(($1 + 719468)) era doe yoe doy mp
+    era=$(((z >= 0 ? z : z - 146096) / 146097))
+    doe=$((z - era * 146097))
+    yoe=$(((doe - doe / 1460 + doe / 36524 - doe / 146096) / 365))
+    doy=$((doe - (365 * yoe + yoe / 4 - yoe / 100)))
+    mp=$(((5 * doy + 2) / 153))
+    BR_D=$((doy - (153 * mp + 2) / 5 + 1))
+    BR_M=$((mp < 10 ? mp + 3 : mp - 9))
+    # shellcheck disable=SC2034 # part of the result (date of a day number)
+    BR_Y=$((yoe + era * 400 + (BR_M <= 2 ? 1 : 0)))
+    BR_WD=$((($1 % 7 + 7 + 4) % 7))
+    return 0
+}
+
+# ------------------------------------------------------------------------------
+# Function: br_cron_day_matches
+# Purpose.: Test whether a cron schedule runs on a day
+# Args....: $1 - dom list or *, $2 - month list or *, $3 - dow list or *
+#           $4 - Day number (days since 1970-01-01)
+# Returns.: 0 when the schedule runs that day, 1 otherwise
+# Notes...: cron semantics: when both dom and dow are restricted, either one
+#           matching is enough; month must always match.
+# ------------------------------------------------------------------------------
+br_cron_day_matches() {
+    local dom="$1" month="$2" dow="$3" dom_ok=1 dow_ok=1
+    br_civil_from_days "$4"
+    [[ "${month}" == "*" || ",${month}," == *",${BR_M},"* ]] || return 1
+    [[ "${dom}" == "*" || ",${dom}," == *",${BR_D},"* ]] && dom_ok=0
+    [[ "${dow}" == "*" || ",${dow}," == *",${BR_WD},"* ]] && dow_ok=0
+    if [[ "${dom}" != "*" && "${dow}" != "*" ]]; then
+        ((dom_ok == 0 || dow_ok == 0))
+        return
+    fi
+    ((dom_ok == 0 && dow_ok == 0))
+}
+
+# ------------------------------------------------------------------------------
+# Function: br_classify_incr
+# Purpose.: Class of a DB INCR job from the nearest inc0/inc1 crontab slot
+#           (spec section 7, rule 3)
+# Args....: $1 - SID
+#           $2 - Job start (YYYY-MM-DDTHH:MI:SS)
+# Returns.: 0
+# Output..: Sets BR_RET to inc0 | inc1 | incr_unknown and BR_WHY (empty, or
+#           "no slot" / "tie" / "bad start" for incr_unknown)
+# Notes...: Candidates are the nominal starts of every inc0/inc1 slot of the
+#           SID on the days around the job, as far as the tolerance
+#           (ORADBA_BR_SLOT_TOLERANCE_MIN) reaches. The nearest slot within the
+#           tolerance wins; equally near slots of different type leave the job
+#           incr_unknown, never a guess.
+# ------------------------------------------------------------------------------
+br_classify_incr() {
+    local sid="$1" start="$2" tol=$((10#${ORADBA_BR_SLOT_TOLERANCE_MIN}))
+    BR_RET="incr_unknown"
+    BR_WHY="bad start"
+    [[ "${start}" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}) ]] || return 0
+    br_days_from_civil "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
+    local day="${BR_VAL}" job_min
+    job_min=$((day * 1440 + 10#${BASH_REMATCH[4]} * 60 + 10#${BASH_REMATCH[5]}))
+    local span=$((tol / 1440 + 1)) rec k diff best=-1 best_type="" tie="false"
+    local -a f=()
+    for rec in "${BR_SCHED[@]}"; do
+        IFS=$'\t' read -r -a f <<< "${rec}"
+        [[ "${f[0]}" == "${sid}" && ("${f[1]}" == "inc0" || "${f[1]}" == "inc1") ]] || continue
+        for ((k = -span; k <= span; k++)); do
+            br_cron_day_matches "${f[5]}" "${f[6]}" "${f[7]}" $((day + k)) || continue
+            diff=$((job_min - ((day + k) * 1440 + f[4] * 60 + f[3])))
+            ((diff < 0)) && diff=$((-diff))
+            ((diff <= tol)) || continue
+            if ((best < 0 || diff < best)); then
+                best="${diff}"
+                best_type="${f[1]}"
+                tie="false"
+            elif ((diff == best)) && [[ "${f[1]}" != "${best_type}" ]]; then
+                tie="true"
+            fi
+        done
+    done
+    if ((best < 0)); then
+        BR_WHY="no slot"
+    elif [[ "${tie}" == "true" ]]; then
+        BR_WHY="tie"
+    else
+        BR_RET="${best_type}"
+        BR_WHY=""
+    fi
+    return 0
+}
+
+# ------------------------------------------------------------------------------
 # Function: br_job_class
 # Purpose.: Backup class of a job from its input type (spec section 7)
 # Args....: $1 - INPUT_TYPE
 # Returns.: 0
 # Output..: Sets BR_RET: arc | inc0 | incr_unknown | other
-# Notes...: DB INCR stays incr_unknown until phase 4 matches it to the crontab
-#           slots. Types outside the spec (DATAFILE FULL, CONTROLFILE, SPFILE,
-#           ...) become "other" so they stay visible.
+# Notes...: DB INCR is incr_unknown here; br_classify_incr matches it to the
+#           crontab slots. Types outside the spec (DATAFILE FULL, CONTROLFILE,
+#           SPFILE, ...) become "other" so they stay visible.
 # ------------------------------------------------------------------------------
 br_job_class() {
     case "$1" in
@@ -1343,12 +1467,20 @@ br_fragment_json() {
     # jobs
     json+="  \"jobs\": ["
     sep=""
-    local line input start end elapsed status ibytes obytes ratio device incr=0
+    local line input start end elapsed status ibytes obytes ratio device
+    local no_slot=0 tie=0 bad=0
     while IFS= read -r line; do
         [[ "${line}" == BR_JOB\|* ]] || continue
         IFS='|' read -r _ input start end elapsed status ibytes obytes ratio device <<< "${line}"
         br_job_class "${input}"
-        [[ "${BR_RET}" == "incr_unknown" ]] && incr=$((incr + 1))
+        if [[ "${BR_RET}" == "incr_unknown" ]]; then
+            br_classify_incr "${sid}" "${start}"
+            case "${BR_WHY}" in
+                "no slot") no_slot=$((no_slot + 1)) ;;
+                tie) tie=$((tie + 1)) ;;
+                "bad start") bad=$((bad + 1)) ;;
+            esac
+        fi
         json+="${sep}"$'\n'"    { \"class\": \"${BR_RET}\","
         br_json_str "${input}"
         json+=" \"input_type\": ${BR_RET},"
@@ -1380,9 +1512,15 @@ br_fragment_json() {
     # archivelog: condensed in shell (spec section 10)
     br_archivelog_json "${BR_ROWS}"
     json+="  \"archivelog\": ${BR_JSON_ARC}"$'\n'"}"
-    if ((incr > 0)); then
-        oradba_log INFO "${sid}: ${incr} DB INCR job(s) kept as incr_unknown - the level 0/1 split by crontab" \
-            "slot follows in phase 4"
+    if ((no_slot > 0)); then
+        oradba_log WARN "${sid}: ${no_slot} DB INCR job(s) without an inc0/inc1 crontab slot within" \
+            "${ORADBA_BR_SLOT_TOLERANCE_MIN} min - class incr_unknown"
+    fi
+    if ((tie > 0)); then
+        oradba_log WARN "${sid}: ${tie} DB INCR job(s) equally near an inc0 and an inc1 slot - class incr_unknown"
+    fi
+    if ((bad > 0)); then
+        oradba_log WARN "${sid}: ${bad} DB INCR job(s) without a readable start time - class incr_unknown"
     fi
     BR_JSON="${json}"
     return 0

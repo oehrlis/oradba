@@ -15,7 +15,8 @@
 #              parser (unit tests via source), source resolution, fragment
 #              writer against a mock sqlplus and crontab
 #              (tests/fixtures/backup_report). Phase 3: archivelog
-#              condensation (gaps, lag). Every run starts from an empty
+#              condensation (gaps, lag). Phase 4: DB INCR class by crontab
+#              slot. Every run starts from an empty
 #              environment (env -i) - the developer shell exports ORADBA_*
 #              variables that no target host has.
 # Reference..: https://github.com/oehrlis/oradba
@@ -527,7 +528,8 @@ parse_cron() {
     run jq -r '.schedule[0] | [.minute, .hour, .dow, .raw] | map(tostring) | join("|")' "${FRAG}"
     [[ "$output" == "30|21|5|30 21 * * 5 /u00/app/oracle/local/dba/bin/rman_exec.ksh -t FREE"* ]]
     run jq -r '[.jobs[] | .class] | join(",")' "${FRAG}"
-    [ "$output" = "inc0,incr_unknown,arc,incr_unknown" ]
+    # DB INCR on Mon/Tue 22:30 = the inc1c slot "30 22 * * 1-4,6" (phase 4)
+    [ "$output" = "inc0,inc1,arc,inc1" ]
     run jq -r '.jobs[0] | [.elapsed_s, .input_bytes, .output_bytes, .compression_ratio, .output_device_type]
         | map(tostring) | join(" ")' "${FRAG}"
     [ "$output" = "5874 123456789 23456789 5.26 DISK" ]
@@ -760,3 +762,89 @@ condense() {
     [ "$status" -eq 0 ]
     [[ "$output" == *"FREE: thread 1 has no archivelog backup in the last 28 days (current sequence 50)"* ]]
 }
+
+# --- collect: class disambiguation (phase 4) ----------------------------------
+
+# Classify job starts against schedule records; one class (or class/why) per line
+classify() {
+    local sched="$1"
+    shift
+    run env -i PATH="${PATH}" HOME="${HOME_DIR}" ORADBA_NO_COLOR=1 ORADBA_BR_SLOT_TOLERANCE_MIN="${TOL:-90}" \
+        bash -c 'source "$1"; ORADBA_BR_SLOT_TOLERANCE_MIN="${ORADBA_BR_SLOT_TOLERANCE_MIN}"
+            IFS=";" read -ra recs <<< "$2"; BR_SCHED=()
+            for r in "${recs[@]}"; do BR_SCHED+=("${r// /$'"'"'\t'"'"'}"); done
+            shift 2
+            for s in "$@"; do br_classify_incr FREE "$s"; printf "%s%s\n" "$BR_RET" "${BR_WHY:+/$BR_WHY}"; done' \
+        _ "${SCRIPT}" "${sched}" "$@"
+}
+
+@test "class: date arithmetic matches the calendar (leap day, before 1970, weekday)" {
+    run env -i PATH="${PATH}" HOME="${HOME_DIR}" bash -c 'source "$1"
+        for d in 1970-01-01 2000-02-29 1969-12-31 2026-12-14 2100-03-01; do
+            IFS=- read -r y m dd <<< "$d"; br_days_from_civil "$y" "$m" "$dd"; n=$BR_VAL
+            br_civil_from_days "$n"; printf "%s %s %04d-%02d-%02d %s\n" "$d" "$n" "$BR_Y" "$BR_M" "$BR_D" "$BR_WD"
+        done' _ "${SCRIPT}"
+    [ "${lines[0]}" = "1970-01-01 0 1970-01-01 4" ]
+    [ "${lines[1]}" = "2000-02-29 11016 2000-02-29 2" ]
+    [ "${lines[2]}" = "1969-12-31 -1 1969-12-31 3" ]
+    [ "${lines[3]}" = "2026-12-14 20801 2026-12-14 1" ]
+    [ "${lines[4]}" = "2100-03-01 47541 2100-03-01 1" ]
+}
+
+@test "class: nearest slot within the tolerance, edges included" {
+    # inc0 Fri 21:30, inc1 Mon-Thu 22:30 (2026-12-04 is a Friday)
+    local sched="FREE inc0 s 30 21 * * 5;FREE inc1 s 30 22 * * 1,2,3,4"
+    classify "${sched}" 2026-12-04T21:30:02 2026-12-04T23:00:00 2026-12-04T23:00:59 \
+        2026-12-04T23:01:00 2026-12-07T22:31:00 2026-12-05T21:30:00 garbage
+    [ "${lines[0]}" = "inc0" ]
+    [ "${lines[1]}" = "inc0" ]
+    [ "${lines[2]}" = "inc0" ]
+    [ "${lines[3]}" = "incr_unknown/no slot" ]
+    [ "${lines[4]}" = "inc1" ]
+    [ "${lines[5]}" = "incr_unknown/no slot" ]
+    [ "${lines[6]}" = "incr_unknown/bad start" ]
+}
+
+@test "class: a slot before midnight matches a job after midnight" {
+    # Fri 23:30, job Sat 00:40 (70 min later)
+    classify "FREE inc0 s 30 23 * * 5" 2026-12-05T00:40:00
+    [ "${lines[0]}" = "inc0" ]
+}
+
+@test "class: equally near inc0 and inc1 slots is a tie, never a guess" {
+    classify "FREE inc0 s 0 21 * * *;FREE inc1 s 0 23 * * *" 2026-12-04T22:00:00 2026-12-04T21:59:00
+    [ "${lines[0]}" = "incr_unknown/tie" ]
+    [ "${lines[1]}" = "inc0" ]
+}
+
+@test "class: cron day rules - dom OR dow when both are set, month always" {
+    # dom 1 or Sunday; 2026-12-01 is a Tuesday, 2026-12-06 a Sunday, 2026-12-02 neither
+    classify "FREE inc0 s 0 2 1 * 0" 2026-12-01T02:00:00 2026-12-06T02:00:00 2026-12-02T02:00:00
+    [ "${lines[0]}" = "inc0" ]
+    [ "${lines[1]}" = "inc0" ]
+    [ "${lines[2]}" = "incr_unknown/no slot" ]
+    classify "FREE inc0 s 0 2 * 1 *" 2026-12-01T02:00:00 2026-01-15T02:00:00
+    [ "${lines[0]}" = "incr_unknown/no slot" ]
+    [ "${lines[1]}" = "inc0" ]
+}
+
+@test "class: arc slots and other SIDs are not candidates; tolerance from the config" {
+    classify "FREE arc s 0 22 * * *;CDB19 inc0 s 0 22 * * *" 2026-12-04T22:00:00
+    [ "${lines[0]}" = "incr_unknown/no slot" ]
+    TOL=10 classify "FREE inc1 s 0 22 * * *" 2026-12-04T22:11:00 2026-12-04T22:10:00
+    [ "${lines[0]}" = "incr_unknown/no slot" ]
+    [ "${lines[1]}" = "inc1" ]
+}
+
+@test "collect: DB INCR outside every slot stays incr_unknown with a WARN" {
+    command -v jq > /dev/null || skip "jq not installed (fragment checks need it)"
+    mock_world
+    printf 'BR_JOB|DB INCR|2026-12-09T03:00:00|2026-12-09T03:10:00|600|COMPLETED|1|1|1.00|DISK\n' > "${MOCK}/FREE.jobs"
+    br collect --out "${OUT}"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"FREE: 1 DB INCR job(s) without an inc0/inc1 crontab slot within 90 min - class incr_unknown"* ]]
+    fragment_of FREE
+    run jq -r '.jobs[0].class' "${FRAG}"
+    [ "$output" = "incr_unknown" ]
+}
+
