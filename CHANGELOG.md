@@ -44,6 +44,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of the job start, across midnight, with cron day rules (dom OR dow when both are set). No slot in reach, or an
   inc0 and an inc1 slot equally near, leaves `incr_unknown` and a WARN with the count - never a guess. Date
   arithmetic in pure bash (no GNU/BSD `date`). 7 new bats tests.
+- `oradba_backup_report.sh merge` and `show` (phase 5 of 8). `merge --in DIR [--out FILE]` keeps the newest
+  fragment per (host, sid) by `generated_at` and writes `meta` (type `merged`, `merged_at`, count), `hosts[]`
+  and `databases[]` (the fragments unchanged); a file that is not a schema 1.0 fragment is skipped by name
+  (exit 3), none at all is exit 2; stdout by default, an existing file only with `--yes`. `show [--sid]
+  [--in FILE]` prints per database the schedule (grouped by class, service and days), median/min/max runtime
+  of COMPLETED jobs per class and the archivelog lag per thread - from a fragment, a merged file or, by default,
+  the newest fragments in `ORADBA_BR_REPORT_DIR`. Both read the line layout collect writes, no jq needed.
+  6 new bats tests.
 - `aud_splunk_at_detection_remove.sql`: cleanup counterpart of `aud_splunk_at_detection_setup.sql`. Disables
   (`NOAUDIT POLICY`) and drops (`DROP AUDIT POLICY`) the unified audit policy `ODB_SPLUNK_SESSION_AUD` and removes
   the logon trigger, the sync procedure and the scheduler job. Idempotent; reports every missing object. The
