@@ -737,6 +737,816 @@ Backup modified configuration files before update
 
 ---
 
+### `br_arc_sql` {: #br-arc-sql }
+
+SQL for the backed-up archivelog sequences (spec 9.2)
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - controlfile | catalog
+- $2 - DBID (catalog only)
+- $3 - RESETLOGS_CHANGE# of the current incarnation
+
+**Returns:** 0
+
+**Output:** Sets BR_RET; rows are BR_ARC|thread|sequence|first_time|next_time
+
+!!! info "Notes"
+    Filtered on NEXT_TIME (the spec names COMPLETION_TIME) and on
+    the current incarnation, so sequences restarted by a RESETLOGS
+    never show up as a gap.
+
+---
+
+### `br_archivelog_json` {: #br-archivelog-json }
+
+Condense the BR_ARC and BR_CUR rows into the archivelog object
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Rows (BR_ARC / BR_CUR lines, other lines are ignored)
+
+**Returns:** 0
+
+**Output:** Sets BR_JSON_ARC (JSON object, indented for the fragment) and
+
+!!! info "Notes"
+    Per thread: distinct backed-up sequences; every missing run
+    between the lowest and highest one is a gap, gap_after_time is the
+    next_time of the sequence before the hole. backup_lag = current
+    sequence - highest backed-up sequence; null when either side is
+    missing. sort + awk, no jq.
+
+---
+
+### `br_catalog_connect` {: #br-catalog-connect }
+
+Read the RMAN catalog connect of a SID from its RMAN config file
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - SID
+- $2 - Oracle base
+
+**Returns:** 0 when a catalog connect was found, 1 for nocatalog, 2 when the
+
+**Output:** Sets BR_CATALOG (connect string, never logged), BR_RMAN_CONF (file
+
+!!! info "Notes"
+    Files, first found wins: \<base\>/admin/\<sid\>/etc/rman.conf
+    (tvdbackup), then oradba_rman.conf (oradba_rman.sh). The file is
+    read line by line, never sourced; the keys come from
+    ORADBA_BR_CATALOG_KEYS. Empty or "nocatalog" = no catalog.
+
+---
+
+### `br_civil_from_days` {: #br-civil-from-days }
+
+Calendar date and weekday of a day number
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Days since 1970-01-01
+
+**Returns:** 0
+
+**Output:** Sets BR_Y, BR_M, BR_D and BR_WD (0 = Sunday)
+
+---
+
+### `br_classify_incr` {: #br-classify-incr }
+
+Class of a DB INCR job from the nearest inc0/inc1 crontab slot
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - SID
+- $2 - Job start (YYYY-MM-DDTHH:MI:SS)
+
+**Returns:** 0
+
+**Output:** Sets BR_RET to inc0 | inc1 | incr_unknown and BR_WHY (empty, or
+
+!!! info "Notes"
+    Candidates are the nominal starts of every inc0/inc1 slot of the
+    SID on the days around the job, as far as the tolerance
+    (ORADBA_BR_SLOT_TOLERANCE_MIN) reaches. The nearest slot within the
+    tolerance wins; equally near slots of different type leave the job
+    incr_unknown, never a guess.
+
+---
+
+### `br_collect_sid` {: #br-collect-sid }
+
+Collect one SID and write its fragment
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - SID
+- $2 - Host
+- $3 - File time stamp (YYYYMMDD_HHMMSS)
+- $4 - generated_at
+
+**Returns:** 0 when a fragment was written, 1 otherwise (reason logged)
+
+**Output:** Fragment file in ORADBA_BR_REPORT_DIR
+
+!!! info "Notes"
+    Source per spec section 4: catalog when the RMAN config names one
+    and it answers; else the controlfile, flagged source_degraded when
+    a catalog was intended.
+
+---
+
+### `br_cron_day_matches` {: #br-cron-day-matches }
+
+Test whether a cron schedule runs on a day
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - dom list or `*`, $2 - month list or `*`, $3 - dow list or `*`
+- $4 - Day number (days since 1970-01-01)
+
+**Returns:** 0 when the schedule runs that day, 1 otherwise
+
+!!! info "Notes"
+    cron semantics: when both dom and dow are restricted, either one
+    matching is enough; month must always match.
+
+---
+
+### `br_cron_expand` {: #br-cron-expand }
+
+Expand one cron field into a sorted list of values
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Field (lists, ranges, steps, *, names)
+- $2 - Lowest value of the field
+- $3 - Highest value of the field
+- $4 - Field kind: minute | hour | dom | month | dow
+
+**Returns:** 0 on success, 1 when the field is not valid
+
+**Output:** Sets BR_RET to the comma separated values (e.g. 1,2,3,4,5)
+
+!!! info "Notes"
+    dow accepts 7 as Sunday and stores it as 0. "a/n" means from a to
+    the highest value in steps of n (vixie cron).
+
+---
+
+### `br_cron_value` {: #br-cron-value }
+
+Convert one cron value (number or month/day name) to a number
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Value (e.g. 5, 07, mon, jan)
+- $2 - Field kind: minute | hour | dom | month | dow
+
+**Returns:** 0 on success, 1 when the value is not valid for the field
+
+**Output:** Sets BR_VAL
+
+---
+
+### `br_cur_sql` {: #br-cur-sql }
+
+SQL for the current archived sequence per thread (spec 9.3)
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0
+
+**Output:** Sets BR_RET; rows are BR_CUR|thread|max_sequence
+
+!!! info "Notes"
+    Always from the local controlfile (V$ARCHIVED_LOG, current
+    incarnation) - decision 3 of the spec, also with a catalog source.
+
+---
+
+### `br_days_from_civil` {: #br-days-from-civil }
+
+Day number of a calendar date (days since 1970-01-01)
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Year, $2 - Month (1-12), $3 - Day (1-31)
+
+**Returns:** 0
+
+**Output:** Sets BR_VAL
+
+!!! info "Notes"
+    Pure integer arithmetic (H. Hinnant, days_from_civil) - no GNU or
+    BSD date needed, the same result on Linux, AIX and macOS.
+
+---
+
+### `br_detect_basenv_mode` {: #br-detect-basenv-mode }
+
+Determine how the Oracle environment is owned on this host
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0
+
+**Output:** Sets BASENV_MODE (standalone | basenv | basenv-maximal)
+
+!!! info "Notes"
+    ORADBA_COEXIST_MODE wins when set (oraenv sets it); otherwise
+    detect_basenv decides. The mode is only recorded (meta.basenv_mode)
+    - this script never sets ORACLE_SID/HOME/BASE/TNS_ADMIN.
+
+---
+
+### `br_fragment_json` {: #br-fragment-json }
+
+Build the JSON fragment of one SID
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - SID
+- $2 - Host
+- $3 - generated_at (ISO 8601 with offset)
+- $4 - Source (controlfile | catalog)
+- $5 - Degraded reason (empty = not degraded)
+
+**Returns:** 0
+
+**Output:** Sets BR_JSON, BR_ARC_SUMMARY; reads BR_SCHED, BR_ROWS, BR_DB_NAME
+
+---
+
+### `br_fragment_meta` {: #br-fragment-meta }
+
+Read host, sid and generated_at of a fragment file
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Fragment file
+
+**Returns:** 0 for a schema 1.0 fragment, 1 otherwise (reason in BR_RET)
+
+**Output:** Sets BR_F_HOST, BR_F_SID, BR_F_GEN
+
+!!! info "Notes"
+    Reads the line layout this tool writes (one key per line in
+    "meta") - jq is not assumed (spec decision 4). A merged file is
+    not a fragment.
+
+---
+
+### `br_job_class` {: #br-job-class }
+
+Backup class of a job from its input type (spec section 7)
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - INPUT_TYPE
+
+**Returns:** 0
+
+**Output:** Sets BR_RET: arc | inc0 | incr_unknown | other
+
+!!! info "Notes"
+    DB INCR is incr_unknown here; br_classify_incr matches it to the
+    crontab slots. Types outside the spec (DATAFILE FULL, CONTROLFILE,
+    SPFILE, ...) become "other" so they stay visible.
+
+---
+
+### `br_jobs_sql` {: #br-jobs-sql }
+
+SQL for the backup job runtimes (spec 9.1)
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - controlfile | catalog
+- $2 - DBID (catalog only)
+
+**Returns:** 0
+
+**Output:** Sets BR_RET; rows are BR_JOB|input_type|start|end|elapsed_s|
+
+!!! info "Notes"
+    The window is a literal (ORADBA_BR_DAYS is validated as a whole
+    number): a bind needs EXECUTE (PL/SQL), which a MOUNTED instance
+    does not run. The catalog rows are filtered by DBID, not by name.
+
+---
+
+### `br_json_num` {: #br-json-num }
+
+A number for JSON, null when the value is not a number
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Value
+
+**Returns:** 0
+
+**Output:** Sets BR_RET
+
+---
+
+### `br_json_str` {: #br-json-str }
+
+Quote a value as a JSON string
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Value
+
+**Returns:** 0
+
+**Output:** Sets BR_RET to the quoted string
+
+---
+
+### `br_load_config` {: #br-load-config }
+
+Apply the config cascade: code defaults -\> environment -\> config
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 on success, RC_USAGE when an explicit --config file is missing
+
+**Output:** Sets the ORADBA_BR_\* variables; debug messages to log
+
+!!! info "Notes"
+    The environment counts as the layer above the code defaults (the
+    standard oradba env exports its settings). The config file is
+    optional unless given with --config.
+
+---
+
+### `br_log_archivelog` {: #br-log-archivelog }
+
+Report the archivelog backup state of a SID
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - SID
+
+**Returns:** 0
+
+**Output:** INFO per thread; WARN for a thread without backed-up sequence or
+
+---
+
+### `br_log_settings` {: #br-log-settings }
+
+Show the effective settings of this run
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Log level (INFO for --dry-run, DEBUG otherwise)
+
+**Returns:** 0
+
+**Output:** Settings to log
+
+---
+
+### `br_need_value` {: #br-need-value }
+
+Check that an option has a value
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Option name
+- $2 - Number of remaining arguments (including the option)
+- $3 - Next argument (may be empty)
+
+**Returns:** 0 when a value follows, exits with RC_USAGE otherwise
+
+**Output:** Error to log
+
+---
+
+### `br_not_implemented` {: #br-not-implemented }
+
+Fail a subcommand that is not built yet, naming its phase
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** RC_FAILED
+
+**Output:** Error to log
+
+---
+
+### `br_parse_cron_line` {: #br-parse-cron-line }
+
+Parse one crontab line that mentions a backup service
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Crontab line (leading blanks removed)
+
+**Returns:** 0 when schedule records were added, 1 when the line is skipped
+
+**Output:** Appends to BR_SCHED: sid TAB type TAB service TAB minute TAB hour
+
+!!! info "Notes"
+    A line counts when it calls rman_exec.ksh, oradba_backup.sh or
+    oradba_rman.sh with a \<name\>_bck_inc0|inc1c|arc service and names
+    its SID with -t SID or --sid SID[,SID...] (also -t=, --sid=).
+
+---
+
+### `br_parse_crontab` {: #br-parse-crontab }
+
+Parse crontab text into schedule records
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Crontab text
+
+**Returns:** 0
+
+**Output:** Fills BR_SCHED (see br_parse_cron_line); summary to log
+
+!!! info "Notes"
+    Only lines that mention _bck_ are looked at - foreign entries never
+    reach a fragment. Every backup line that cannot be used is named in
+    a WARN; lines of another service prefix are counted.
+
+---
+
+### `br_probe_instance` {: #br-probe-instance }
+
+Check that the instance of a SID is at least MOUNTED
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - SID
+- $2 - Oracle home
+
+**Returns:** 0 when MOUNTED or OPEN, 1 otherwise (reason in BR_RET)
+
+**Output:** Sets BR_DB_NAME, BR_DBID, BR_RESETLOGS
+
+---
+
+### `br_query_source` {: #br-query-source }
+
+Run the data queries of one source and keep the BR_ rows
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - SID
+- $2 - Oracle home
+- $3 - controlfile | catalog
+- $4 - Queries to run: any of jobs arc cur (cur: controlfile only)
+
+**Returns:** 0 when the script ran to its end marker, 1 otherwise (reason in
+
+**Output:** Appends the BR_\* lines of the output to BR_ROWS
+
+!!! info "Notes"
+    The catalog connect goes to sqlplus on stdin, never on the command
+    line, and is never logged. The end marker proves that every query
+    ran: a failed CONNECT leaves it out even when sqlplus exits 0.
+
+---
+
+### `br_read_crontab` {: #br-read-crontab }
+
+Read the crontab of the executing user
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 (an unreadable crontab means an empty schedule, not a failure)
+
+**Output:** Sets BR_RET to the crontab text; WARN when it cannot be read
+
+---
+
+### `br_read_oratab` {: #br-read-oratab }
+
+Read the database SIDs and their Oracle homes from oratab
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0
+
+**Output:** Fills BR_ORATAB_SIDS (in oratab order) and BR_ORATAB_HOME[sid]
+
+!!! info "Notes"
+    Skips comments, ASM (+), -MGMTDB, '*' and dummy entries (flag D).
+    A SID that does not match SID_REGEX is named in a WARN.
+
+---
+
+### `br_select_fragments` {: #br-select-fragments }
+
+Pick the newest fragment per (host, sid) from a directory
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Directory
+
+**Returns:** 0 when at least one fragment was picked, 1 otherwise
+
+**Output:** Sets BR_FILES (sorted by host, sid) and BR_SKIPPED (count of files
+
+!!! info "Notes"
+    Newest = highest generated_at; a host writes its own offset, so
+    the string order is the time order per (host, sid). Older
+    fragments are counted at DEBUG level.
+
+---
+
+### `br_service_type` {: #br-service-type }
+
+Map a backup service name to its schedule type
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Token from a crontab line
+
+**Returns:** 0 when the token is a backup service of the configured prefix,
+
+**Output:** Sets BR_RET to inc0 | inc1 | arc
+
+!!! info "Notes"
+    \<prefix\>inc0 -\> inc0, \<prefix\>inc1c (or inc1) -\> inc1,
+    \<prefix\>arc -\> arc. Empty ORADBA_BR_SERVICE_PREFIX = any
+    \<name\>_bck_ prefix.
+
+---
+
+### `br_show_text` {: #br-show-text }
+
+Text summary of fragment or merged JSON
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - SID filter (empty = all)
+- stdin - fragment or merged JSON in the layout this tool writes
+
+**Returns:** Exit code of awk
+
+**Output:** Report text to stdout; the line "BR_SHOWN \<n\>" at the end
+
+!!! info "Notes"
+    Per database: schedule grouped by class/service/days, runtime per
+    class over COMPLETED jobs (median, min, max), archivelog lag per
+    thread. No column padding.
+
+---
+
+### `br_sid_base` {: #br-sid-base }
+
+Find the ORACLE_BASE of a SID
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Oracle home
+
+**Returns:** 0
+
+**Output:** Sets BR_RET to the Oracle base
+
+!!! info "Notes"
+    orabase of the home when it runs, else ORACLE_BASE from the
+    environment, else the oradba convention default (with WARN).
+
+---
+
+### `br_sid_home` {: #br-sid-home }
+
+Find the Oracle home of a SID
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - SID
+
+**Returns:** 0 when found, 1 otherwise
+
+**Output:** Sets BR_RET to the Oracle home
+
+!!! info "Notes"
+    oratab first; the current environment (ORACLE_SID/ORACLE_HOME,
+    read only) for a SID that is not in oratab.
+
+---
+
+### `br_sql_error` {: #br-sql-error }
+
+First Oracle/SQL\*Plus error line of an output
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - SQL\*Plus output
+
+**Returns:** 0
+
+**Output:** Sets BR_RET (at most 200 characters, "no error line" when none)
+
+---
+
+### `br_sql_header` {: #br-sql-header }
+
+SQL\*Plus settings for machine-readable output
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0
+
+**Output:** Sets BR_RET
+
+---
+
+### `br_sqlplus` {: #br-sqlplus }
+
+Run a SQL\*Plus script for one SID
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - SID
+- $2 - Oracle home
+- stdin - SQL\*Plus script (connects itself, /nolog)
+
+**Returns:** Exit code of sqlplus, 127 when the binary is missing
+
+**Output:** SQL\*Plus output (stdout and stderr)
+
+!!! info "Notes"
+    ORACLE_SID/ORACLE_HOME are given to the child process only - the
+    environment of this script stays untouched (BasEnv).
+
+---
+
+### `br_validate_config` {: #br-validate-config }
+
+Check the effective settings after the cascade
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 when valid, RC_USAGE otherwise
+
+**Output:** One error per invalid value, naming the variable
+
+!!! info "Notes"
+    A value the script does not know is an error, never a silent
+    default - it may come from the environment or the config file.
+
+---
+
+### `br_validate_options` {: #br-validate-options }
+
+Check the subcommand options that are not part of the cascade
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- None
+
+**Returns:** 0 when valid, RC_USAGE otherwise
+
+**Output:** One error per invalid option
+
+---
+
+### `br_write_fragment` {: #br-write-fragment }
+
+Write a fragment file atomically
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Target file
+- $2 - JSON text
+
+**Returns:** 0 on success, 1 on failure (logged)
+
+**Output:** The file; ERROR to log
+
+!!! info "Notes"
+    jq validates the JSON when installed (optional dependency). An
+    existing file is replaced only with --yes.
+
+---
+
+### `br_write_output` {: #br-write-output }
+
+Write text to a file (atomically) or to stdout
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Target file, empty or "-" = stdout
+- $2 - Text
+
+**Returns:** 0 on success, 1 on failure (logged)
+
+**Output:** The file or stdout
+
+!!! info "Notes"
+    An existing file is replaced only with --yes.
+
+---
+
 ### `build_init_params` {: #build-init-params }
 
 Assemble the initParams value for the dbt response file
@@ -1256,6 +2066,28 @@ Validate oradba_services.sh exists and is executable
 
 ---
 
+### `check_sql` {: #check-sql }
+
+Run one SQL script as SYSDBA for the health probe, time limited
+
+**Source:** `oradba_dbctl.sh`
+
+**Arguments:**
+
+- $1 - SQL text (sqlplus stdin)
+
+**Returns:** sqlplus exit code, 124 when CHECK_TIMEOUT expired
+
+**Output:** sqlplus output
+
+!!! info "Notes"
+    While the instance is SUSPENDED even a SYSDBA query hangs (19.27,
+    measured 2026-12-14) - a probe without a limit never answers.
+    CHECK_TIMEOUT 0: no limit (main sets it when there is no timeout
+    command, with a WARN).
+
+---
+
 ### `check_status` {: #check-status }
 
 Health probe for one instance, result as exit code
@@ -1268,13 +2100,40 @@ Health probe for one instance, result as exit code
 
 **Returns:** 0 healthy: PRIMARY / SNAPSHOT STANDBY READ WRITE with every PDB
 
-**Output:** One status line to stdout
+**Output:** One status line to stdout, reasons of 6 after "STUCK:"
 
 !!! info "Notes"
     Codes of Oracle's checkDBStatus.sh (4 is its Data Guard observer
-    check, not used here). Stricter than Oracle: every PDB must be
-    open as the role requires, not just one, and NOMOUNT is 2.
-    Connects with / as sysdba - no OPS$ account, no password.
+    check, not used here; 6 is OraDBA's own). Stricter than Oracle:
+    every PDB must be open as the role requires, not just one, and
+    NOMOUNT is 2. Precedence: 3, 2 (NOMOUNT), 1, 5 (instance), 6,
+    5 (PDB), 2. Connects with / as sysdba - no OPS$ account, no
+    password.
+
+---
+
+### `check_stuck_reasons` {: #check-stuck-reasons }
+
+Reasons why an OPEN instance cannot work although it is open
+
+**Source:** `oradba_dbctl.sh`
+
+**Arguments:**
+
+- $1 - Database role (v$database.database_role)
+- $2 - STUCK row: database_status|archiver|log_mode|dest_errors|fra_full
+
+**Returns:** 0 always
+
+**Output:** Comma separated reasons, empty when the instance is not stuck
+
+!!! info "Notes"
+    A PHYSICAL STANDBY gets only SUSPENDED and recovery area full -
+    its archiver and local destinations follow redo apply, not the
+    primary's log switches. A missing row (query not answered) is a
+    reason itself: the probe must not pass on what it did not see.
+    Archiver, destination and recovery area count only in ARCHIVELOG
+    mode (SE2 and EE alike, the views are the same).
 
 ---
 
@@ -1469,6 +2328,22 @@ Validate OraDBA installation health and requirements
 
 !!! info "Notes"
     Checks OraDBA installation, oratab, Oracle Homes, directories, configuration files
+
+---
+
+### `cmd_collect` {: #cmd-collect }
+
+collect subcommand - one fragment per local SID
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- None (OPT_SID, ORADBA_BR_\*)
+
+**Returns:** RC_OK all SIDs written, RC_PARTIAL some without datapoint,
+
+**Output:** Fragment files; progress to log
 
 ---
 
@@ -1668,6 +2543,22 @@ List all installed extensions with details
 
 ---
 
+### `cmd_merge` {: #cmd-merge }
+
+merge subcommand - newest fragment per (host, sid) into one file
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- None (OPT_IN directory, OPT_OUT file or stdout)
+
+**Returns:** RC_OK, RC_PARTIAL when files were skipped, RC_FAILED when no
+
+**Output:** Merged JSON: meta (schema, type merged, merged_at, fragments),
+
+---
+
 ### `cmd_paths` {: #cmd-paths }
 
 Display extension search paths
@@ -1689,11 +2580,44 @@ Display extension search paths
 
 ---
 
+### `cmd_render / cmd_gaps` {: #cmd-render / cmd-gaps }
+
+Subcommand handlers that are not built yet
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- None (options are parsed into OPT_\* and ORADBA_BR_\*)
+
+**Returns:** RC_FAILED (br_not_implemented)
+
+**Output:** Error to log
+
+---
+
 ### `cmd_show` {: #cmd-show }
 
 Show detailed information about SID or Home
 
 **Source:** `oradba_env.sh`
+
+---
+
+### `cmd_show` {: #cmd-show }
+
+show subcommand - text summary per SID
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- None (OPT_SID, OPT_IN; default input: newest fragments in
+- ORADBA_BR_REPORT_DIR)
+
+**Returns:** RC_OK, RC_FAILED when there is no input or the SID is not in it
+
+**Output:** Report text to stdout
 
 ---
 
@@ -3978,6 +4902,26 @@ Parse command-line arguments
 
 ### `parse_arguments` {: #parse-arguments }
 
+Parse the subcommand and its options
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $@ - Command line arguments
+
+**Returns:** 0 on success, exits with RC_USAGE on invalid input
+
+**Output:** Error messages to log
+
+!!! info "Notes"
+    Options are accepted only where they make sense: --sid is not a
+    render option, --days only belongs to collect.
+
+---
+
+### `parse_arguments` {: #parse-arguments }
+
 Parse command-line arguments
 
 **Source:** `oradba_datapatch.sh`
@@ -5915,6 +6859,22 @@ Display usage information, options, examples
 
 !!! info "Notes"
     Shows rsync options, peer hosts, SSH config; demonstrates common use cases
+
+---
+
+### `usage` {: #usage }
+
+Display usage information, general or for one subcommand
+
+**Source:** `oradba_backup_report.sh`
+
+**Arguments:**
+
+- $1 - Subcommand (optional)
+
+**Returns:** Exits with 0
+
+**Output:** Usage text to stdout
 
 ---
 

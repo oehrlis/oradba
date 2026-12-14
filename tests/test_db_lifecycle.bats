@@ -46,6 +46,7 @@ setup() {
     cat > "${ORACLE_HOME}/bin/sqlplus" << 'STUB'
 #!/usr/bin/env bash
 input="$(cat)"
+[[ -n "${FAKE_SLEEP:-}" ]] && sleep "${FAKE_SLEEP}" > /dev/null 2>&1
 [[ -n "${FAKE_ECHO_INPUT:-}" ]] && printf '%s\n' "${input}"
 if [[ "${FAKE_INSTANCE:-OPEN}" == "DOWN" ]]; then
     echo "ORA-01034: ORACLE not available"
@@ -56,6 +57,10 @@ fi
 [[ "${input}" == *"'PDBS='"* ]] && echo "PDBS=${FAKE_PDBS_BAD:-0}"
 [[ "${input}" == *"'PDBRO='"* ]] && echo "PDBRO=${FAKE_PDBS_NOT_RO:-1}"
 [[ "${input}" == *"'PDBMOUNTED='"* ]] && echo "PDBMOUNTED=${FAKE_PDBS_MOUNTED:-0}"
+if [[ "${input}" == *"'STUCK='"* ]]; then
+    touch "${FAKE_STATE_DIR}/stuck_queried"
+    [[ -z "${FAKE_STUCK_NOROW:-}" ]] && echo "STUCK=${FAKE_DB_STATUS:-ACTIVE}|${FAKE_ARCHIVER:-STARTED}|${FAKE_LOG_MODE:-ARCHIVELOG}|${FAKE_DEST_ERR:-0}|${FAKE_FRA_FULL:-0}"
+fi
 [[ "${input}" == *"'CDB='"* ]] && echo "CDB=${FAKE_CDB:-YES}"
 [[ "${input}" == *"'CATPROC='"* ]] && echo "CATPROC=${FAKE_CATPROC:-19.0.0.0.0}"
 [[ "${input}" == *"'CLOSED='"* ]] && echo "CLOSED=0"
@@ -221,6 +226,115 @@ load_lib() {
 @test "dbctl --check: instance MOUNTED -> 5" {
     FAKE_INSTANCE=MOUNTED FAKE_OPEN_MODE=MOUNTED run "${BIN}/oradba_dbctl.sh" status --check TDB
     [ "$status" -eq 5 ]
+}
+
+@test "dbctl --check (#246): healthy primary asks the archiver state and stays 0" {
+    run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 0 ]
+    [ -f "${TMP}/stuck_queried" ]
+    [[ ! "$output" =~ STUCK ]]
+}
+
+@test "dbctl --check (#246): archiver FAILED -> 6, reason named" {
+    FAKE_ARCHIVER=FAILED run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 6 ]
+    [[ "$output" =~ "TDB: OPEN READ WRITE PRIMARY" ]]
+    [[ "$output" =~ "STUCK: archiver FAILED" ]]
+}
+
+@test "dbctl --check (#246): archiver STOPPED -> 6" {
+    FAKE_ARCHIVER=STOPPED run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 6 ]
+    [[ "$output" =~ "STUCK: archiver STOPPED" ]]
+}
+
+@test "dbctl --check (#246): local archive destination in ERROR -> 6" {
+    FAKE_DEST_ERR=1 run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 6 ]
+    [[ "$output" =~ "STUCK: 1 archive destination(s) in ERROR" ]]
+}
+
+@test "dbctl --check (#246): recovery area full -> 6, all reasons in one line" {
+    FAKE_FRA_FULL=1 FAKE_DEST_ERR=1 FAKE_ARCHIVER=FAILED run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 6 ]
+    [ "${#lines[@]}" -eq 1 ]
+    [[ "$output" =~ "STUCK: archiver FAILED, 1 archive destination(s) in ERROR, recovery area full" ]]
+}
+
+@test "dbctl --check (#246): instance SUSPENDED -> 6" {
+    FAKE_DB_STATUS=SUSPENDED run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 6 ]
+    [[ "$output" =~ "STUCK: instance SUSPENDED" ]]
+}
+
+@test "dbctl --check (#246): INSTANCE RECOVERY keeps its blank -> 6" {
+    FAKE_DB_STATUS="INSTANCE RECOVERY" run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 6 ]
+    [[ "$output" =~ "STUCK: instance INSTANCE RECOVERY" ]]
+}
+
+@test "dbctl --check (#246): NOARCHIVELOG ignores archiver, destination and recovery area -> 0" {
+    FAKE_LOG_MODE=NOARCHIVELOG FAKE_ARCHIVER=STOPPED FAKE_DEST_ERR=1 FAKE_FRA_FULL=1 \
+        run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 0 ]
+}
+
+@test "dbctl --check (#246): archiver state not answered -> 6, not healthy" {
+    FAKE_STUCK_NOROW=1 run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 6 ]
+    [[ "$output" =~ "STUCK: archiver state not readable" ]]
+}
+
+@test "dbctl --check (#246): MOUNTED standby (no Data Guard) -> 5, archiver not asked" {
+    FAKE_INSTANCE=MOUNTED FAKE_OPEN_MODE=MOUNTED FAKE_ROLE="PHYSICAL STANDBY" \
+        FAKE_ARCHIVER=STOPPED FAKE_FRA_FULL=1 run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 5 ]
+    [ ! -f "${TMP}/stuck_queried" ]
+    [[ ! "$output" =~ STUCK ]]
+}
+
+@test "dbctl --check (#246): standby READ ONLY ignores archiver and destination -> 0" {
+    FAKE_ROLE="PHYSICAL STANDBY" FAKE_OPEN_MODE="READ ONLY WITH APPLY" FAKE_PDBS_NOT_RO=0 \
+        FAKE_ARCHIVER=STOPPED FAKE_DEST_ERR=1 run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 0 ]
+}
+
+@test "dbctl --check (#246): standby READ ONLY with recovery area full -> 6" {
+    FAKE_ROLE="PHYSICAL STANDBY" FAKE_OPEN_MODE="READ ONLY WITH APPLY" FAKE_PDBS_NOT_RO=0 \
+        FAKE_FRA_FULL=1 run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 6 ]
+    [[ "$output" =~ "STUCK: recovery area full" ]]
+}
+
+@test "dbctl --check (#246): stuck wins over a PDB MOUNTED, role 1 wins over stuck" {
+    FAKE_PDBS_BAD=1 FAKE_PDBS_MOUNTED=1 FAKE_ARCHIVER=FAILED run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 6 ]
+    FAKE_ROLE="LOGICAL STANDBY" FAKE_ARCHIVER=FAILED run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 1 ]
+}
+
+@test "dbctl --check (#246): query hangs (SUSPENDED) -> 6 after ORADBA_CHECK_TIMEOUT" {
+    command -v timeout > /dev/null 2>&1 || skip "no timeout command on this host (macOS without coreutils)"
+    FAKE_SLEEP=10 ORADBA_CHECK_TIMEOUT=1 run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 6 ]
+    [[ "$output" =~ "STUCK: no answer within 1 s" ]]
+}
+
+@test "dbctl --check (#246): invalid ORADBA_CHECK_TIMEOUT -> 64, never a silent default" {
+    ORADBA_CHECK_TIMEOUT=30s run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 64 ]
+    [[ "$output" =~ "ORADBA_CHECK_TIMEOUT must be a number" ]]
+}
+
+@test "dbctl --check (#246): ORADBA_CHECK_TIMEOUT=0 runs without limit, no WARN" {
+    ORADBA_CHECK_TIMEOUT=0 run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ "$status" -eq 0 ]
+    [[ ! "$output" =~ "no timeout command" ]]
+}
+
+@test "dbctl --check (#246): help documents exit code 6" {
+    run "${BIN}/oradba_dbctl.sh" --help
+    [[ "$output" =~ "6   open but stuck" ]]
 }
 
 @test "dbctl --check: without a SID or with two SIDs -> 64" {

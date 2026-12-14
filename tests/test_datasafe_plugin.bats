@@ -263,6 +263,7 @@ CMAN_ORA
 }
 
 @test "datasafe plugin uses setup.py when processes not found" {
+    command -v python3 > /dev/null 2>&1 || skip "python3 not installed - the setup.py mock is a Python script"
     # Create mock DataSafe home with setup.py
     local ds_home="${TEST_DIR}/test_homes/datasafe_setup_test"
     mkdir -p "${ds_home}/oracle_cman_home/bin"
@@ -285,6 +286,7 @@ SETUP_PY
 }
 
 @test "datasafe plugin detects stopped connector via setup.py" {
+    command -v python3 > /dev/null 2>&1 || skip "python3 not installed - the setup.py mock is a Python script"
     # Create mock DataSafe home with setup.py
     local ds_home="${TEST_DIR}/test_homes/datasafe_stopped_test"
     mkdir -p "${ds_home}/oracle_cman_home/bin"
@@ -515,6 +517,7 @@ CMCTL_MOCK
 }
 
 @test "datasafe plugin gets connector version from setup.py" {
+    command -v python3 > /dev/null 2>&1 || skip "python3 not installed - the setup.py mock is a Python script"
     # Create mock DataSafe home with setup.py
     local ds_home="${TEST_DIR}/test_homes/datasafe_connector_version"
     mkdir -p "${ds_home}/oracle_cman_home/bin"
@@ -550,6 +553,7 @@ SETUP_PY
 }
 
 @test "datasafe plugin connector version handles different version formats" {
+    command -v python3 > /dev/null 2>&1 || skip "python3 not installed - the setup.py mock is a Python script"
     # Create mock DataSafe home with different version format
     local ds_home="${TEST_DIR}/test_homes/datasafe_connector_version_alt"
     mkdir -p "${ds_home}/oracle_cman_home/bin"
@@ -575,6 +579,7 @@ SETUP_PY
 }
 
 @test "datasafe plugin metadata includes both cman_version and connector_version" {
+    command -v python3 > /dev/null 2>&1 || skip "python3 not installed - the setup.py mock is a Python script"
     # Create mock DataSafe home with both versions
     local ds_home="${TEST_DIR}/test_homes/datasafe_dual_version"
     mkdir -p "${ds_home}/oracle_cman_home/bin"
@@ -1573,6 +1578,7 @@ CMCTL_MOCK
 }
 
 @test "datasafe version metadata is output for env display (not just oraup)" {
+    command -v python3 > /dev/null 2>&1 || skip "python3 not installed - the setup.py mock is a Python script"
     # Verify that version metadata is available for oraenv.sh/oradba_env.sh display
     # Version should be in metadata output as 'version=' field (used by ORACLE_VERSION)
     

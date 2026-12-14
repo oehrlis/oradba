@@ -5,7 +5,7 @@
 # Name.......: datasafe_plugin.sh
 # Author.....: Stefan Oehrli (oes) stefan.oehrli@oradba.ch
 # Editor.....: Stefan Oehrli
-# Date.......: 2026.02.11
+# Date.......: 2026.12.14
 # Version....: 1.0.0
 # Purpose....: Plugin for Oracle Data Safe On-Premises Connector
 # Notes......: Consolidates oracle_cman_home logic (was in 8+ files)
@@ -243,10 +243,13 @@ plugin_check_status() {
     fi
 
     # Tertiary Method: Python setup.py (reached only when no port configured)
-    if [[ -f "${base_path}/setup.py" ]]; then
+    # (no python3: skipped by name, never an abort of the caller under set -e)
+    if [[ -f "${base_path}/setup.py" ]] && ! command -v python3 > /dev/null 2>&1; then
+        oradba_log TRACE "${FUNCNAME[0]}: setup.py status fallback skipped - python3 not found"
+    elif [[ -f "${base_path}/setup.py" ]]; then
         oradba_log TRACE "${FUNCNAME[0]}: setup.py status fallback"
-        local setup_output
-        setup_output=$(python3 "${base_path}/setup.py" status 2> /dev/null)
+        local setup_output=""
+        setup_output=$(python3 "${base_path}/setup.py" status 2> /dev/null) || true
         oradba_log TRACE "${FUNCNAME[0]}: setup.py output=[${setup_output:0:200}]"
         if echo "${setup_output}" | grep -qi "already started"; then
             return 0
@@ -353,8 +356,8 @@ plugin_get_connector_version() {
     fi
 
     # Get connector version using setup.py version command
-    local version_output
-    version_output=$(cd "${base_path}" && python3 setup.py version 2> /dev/null)
+    local version_output=""
+    version_output=$(cd "${base_path}" && python3 setup.py version 2> /dev/null) || true
 
     # Parse version from output using sed for portability
     # Expected format: "On-premises connector software version : 220517.00"

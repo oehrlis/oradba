@@ -165,7 +165,9 @@ ORA-01804 because the database uses a newer time zone file. The script says so a
 ## Health Probe
 
 `oradba_dbctl.sh status --check <SID>` returns the exit codes of Oracle's `checkDBStatus.sh`
-(0 healthy, 1 role, 2 not open as the role requires, 3 sqlplus, 5 instance or PDB MOUNTED); see
+(0 healthy, 1 role, 2 not open as the role requires, 3 sqlplus, 5 instance or PDB MOUNTED), plus
+6 for an open instance whose archiver is stuck (SUSPENDED, archiver FAILED, destination ERROR,
+recovery area full); see
 [Service and Log Operations](operations.md#health-probe). `start` opens an instance that is
 MOUNTED or STARTED instead of failing with ORA-01081, and `-p` opens the PDBs also when the
 instance was already open.

@@ -109,11 +109,39 @@ run every 30 seconds.
 | 2         | Not open as the role requires, or instance only STARTED (NOMOUNT)                                                            |
 | 3         | sqlplus error: instance down, no connection, no Oracle environment                                                           |
 | 5         | Instance MOUNTED or a PDB MOUNTED                                                                                            |
+| 6         | Open but stuck (OraDBA only): SUSPENDED, archiver STOPPED/FAILED, archive destination ERROR, FRA full, no answer in time     |
 | 64        | Invalid call: `--check` without `status` or without exactly one SID                                                          |
 
 Two points are stricter than Oracle's script: every PDB must be open as the role requires (Oracle
 accepts one READ WRITE PDB), and NOMOUNT returns 2. Exit code 4 is the Data Guard observer check
 of Oracle's script and is not used.
+
+Exit code 6 is OraDBA's own (#246). An instance that cannot archive stays `READ WRITE`, so Oracle's
+probe calls it healthy while sessions hang on "log file switch (archiving needed)". For an OPEN
+instance the probe reads one more row (`v$instance`, `v$database`, `v$archive_dest`,
+`v$recovery_file_dest`) and returns 6 when:
+
+- `v$instance.database_status` is not `ACTIVE` (SUSPENDED, INSTANCE RECOVERY)
+- in ARCHIVELOG mode: the archiver is `STOPPED` or `FAILED`, a local destination
+  (`target = 'PRIMARY'`) is in `ERROR`, or the recovery area is full
+  (`space_used - space_reclaimable >= space_limit`)
+
+A PHYSICAL STANDBY open READ ONLY is checked only for SUSPENDED and a full recovery area. A
+MOUNTED instance - a standby kept current by recovery scripts without Data Guard - stays 5 and
+is not asked. SE2 and EE behave the same (the views are part of both). The status line names
+every reason after `STUCK:`:
+
+```text
+CDB19: OPEN READ WRITE PRIMARY (PDBs not READ WRITE: 0, MOUNTED: 0) STUCK: archiver FAILED, 1 archive destination(s) in ERROR
+```
+
+While the instance is SUSPENDED even the SYSDBA query hangs (measured on 19.27). Each query of
+the probe therefore runs with a limit of `ORADBA_CHECK_TIMEOUT` seconds (default 30, `0` = no
+limit); no answer in time is 6 as well. Without a `timeout` command the probe runs without a
+limit and says so on stderr; a value that is not a number is exit 64.
+
+Precedence when several apply: 3, 2 (NOMOUNT), 1, 5 (instance MOUNTED), 6, 5 (PDB MOUNTED), 2.
+A healthcheck that treats every code other than 0 as unhealthy needs no change.
 
 ```bash
 $ oradba_dbctl.sh status --check FREE; echo $?

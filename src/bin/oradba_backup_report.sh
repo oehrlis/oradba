@@ -1322,7 +1322,7 @@ br_civil_from_days() {
 # ------------------------------------------------------------------------------
 # Function: br_cron_day_matches
 # Purpose.: Test whether a cron schedule runs on a day
-# Args....: $1 - dom list or *, $2 - month list or *, $3 - dow list or *
+# Args....: $1 - dom list or `*`, $2 - month list or `*`, $3 - dow list or `*`
 #           $4 - Day number (days since 1970-01-01)
 # Returns.: 0 when the schedule runs that day, 1 otherwise
 # Notes...: cron semantics: when both dom and dow are restricted, either one
