@@ -374,6 +374,7 @@ Scripts for configuring Splunk archive timestamp management.
 | Script | Purpose | Privilege |
 |--------|---------|-----------|
 | `aud_splunk_at_detection_setup.sql` | Set up Splunk archive timestamp management using Audit Trail Detection (K-AT pattern) | AUDIT_ADMIN |
+| `aud_splunk_at_detection_remove.sql` | Remove the K-AT setup: NOAUDIT POLICY and DROP AUDIT POLICY `ODB_SPLUNK_SESSION_AUD`, logon trigger, sync procedure, scheduler job | AUDIT_ADMIN |
 | `aud_splunk_checkpoint_setup.sql` | Set up Splunk archive timestamp management using Watchdog Checkpoint (K-WD pattern) | AUDIT_ADMIN |
 
 : Splunk Integration Scripts

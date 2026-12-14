@@ -47,6 +47,8 @@
 -- Connect...: sqlplus / as sysdba
 --             ALTER SESSION SET CONTAINER = AUDITPDB1;
 --
+-- Cleanup...: aud_splunk_at_detection_remove.sql (NOAUDIT POLICY + DROP AUDIT POLICY
+--             ODB_SPLUNK_SESSION_AUD, trigger, procedure, job)
 -- Reference.: doc/notes/splunk-archive-timestamp.md (Variant K-AT)
 --             doc/notes/splunkt-chat.md (V-AT design discussion)
 -- License...: Apache License Version 2.0, January 2004 as shown

@@ -15,9 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value is an error, never a silent default. Template `src/etc/oradba_backup_report.conf.example`. BasEnv mode is
   detected and only recorded. The subcommands themselves follow in phases 2-7 - until then each fails with exit 2
   and names its phase. 32 bats tests.
+- `aud_splunk_at_detection_remove.sql`: cleanup counterpart of `aud_splunk_at_detection_setup.sql`. Disables
+  (`NOAUDIT POLICY`) and drops (`DROP AUDIT POLICY`) the unified audit policy `ODB_SPLUNK_SESSION_AUD` and removes
+  the logon trigger, the sync procedure and the scheduler job. Idempotent; reports every missing object.
+- `doc/notes/splunk-archive-timestamp.md`: design note for the Splunk archive timestamp scripts (K-AT, K-WD),
+  referenced by the scripts and job comments but missing from the repository. Open points are marked `<TBD: ...>`.
 
 ### Fixed
 
+- `aud_splunk_at_detection_setup.sql`: the audit policy `ODB_SPLUNK_SESSION_AUD` was created and enabled without
+  a cleanup, violating the AUDIT/NOAUDIT pairing. The new `aud_splunk_at_detection_remove.sql` closes the pair;
+  the setup header points to it. The setup script itself is unchanged in behaviour.
 - `oradba_extension.sh` (`create`, `add`, `enable`, `disable`): the BSD-only `sed -i` fallback (empty suffix
   argument) after `sed -i.bak` is removed - it broke with GNU sed first in PATH; `sed -i.bak` plus `rm` covers
   both. The coding guidance in `.github/workflows/claude.yml` now names `perl -pi -e` or `sed -i.bak`.
