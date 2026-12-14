@@ -16,7 +16,7 @@
 #              writer against a mock sqlplus and crontab
 #              (tests/fixtures/backup_report). Phase 3: archivelog
 #              condensation (gaps, lag). Phase 4: DB INCR class by crontab
-#              slot. Every run starts from an empty
+#              slot. Phase 5: merge and show. Every run starts from an empty
 #              environment (env -i) - the developer shell exports ORADBA_*
 #              variables that no target host has.
 # Reference..: https://github.com/oehrlis/oradba
@@ -72,10 +72,12 @@ br() {
 
 @test "conventions: no bare echo or printf outside the bootstrap and --version" {
     # usage() writes heredocs; echo only before oradba_common.sh is loaded.
-    # The awk program of br_archivelog_json (printf is awk there) is cut out.
+    # The awk programs (printf is awk there) are cut out: br_archivelog_json
+    # and br_show_text
     local shell_only="${TMP}/shell_only.sh"
-    sed "/awk -F '|' '\$/,/^        }')\"\$/d" "${SCRIPT}" > "${shell_only}"
-    run grep -c "printf \"{" "${shell_only}"
+    sed -e "/awk -F '|' '\$/,/^        }')\"\$/d" -e "/awk -v want=\"\$1\" '\$/,/^    '\$/d" "${SCRIPT}" \
+        > "${shell_only}"
+    run grep -c -e "printf \"{" -e 'printf "%s on %s' "${shell_only}"
     [ "$output" -eq 0 ]
     run grep -nE '^[[:space:]]*(echo|printf) ' "${shell_only}"
     [ "$status" -eq 0 ]
@@ -153,15 +155,9 @@ br() {
 @test "subcommands not built yet fail with exit 2 and say so" {
     touch "${TMP}/merged.json"
     mkdir -p "${TMP}/frag"
-    br merge --in "${TMP}/frag"
-    [ "$status" -eq 2 ]
-    [[ "$output" == *"merge is not implemented yet (phase 5"*"nothing was done"* ]]
     br render --in "${TMP}/merged.json" --format svg
     [ "$status" -eq 2 ]
-    [[ "$output" == *"render is not implemented yet (phase 6"* ]]
-    br show
-    [ "$status" -eq 2 ]
-    [[ "$output" == *"show is not implemented yet (phase 5"* ]]
+    [[ "$output" == *"render is not implemented yet (phase 6"*"nothing was done"* ]]
     br gaps
     [ "$status" -eq 2 ]
     [[ "$output" == *"gaps is not implemented yet (phase 7"* ]]
@@ -846,5 +842,108 @@ classify() {
     fragment_of FREE
     run jq -r '.jobs[0].class' "${FRAG}"
     [ "$output" = "incr_unknown" ]
+}
+
+# --- merge and show (phase 5) -------------------------------------------------
+
+# Two collects of FREE (newest wins) plus a fragment of another host
+merge_world() {
+    mock_world
+    cp "${FIX}/FREE.arc" "${FIX}/FREE.cur" "${MOCK}/"
+    br collect --out "${OUT}"
+    [ "$status" -eq 0 ]
+    fragment_of FREE
+    # an older FREE fragment and one of another host, made from the real one
+    sed -e 's/"generated_at": "[^"]*"/"generated_at": "2020-01-01T00:00:00+00:00"/' \
+        -e 's/"db_name": "FREE"/"db_name": "OLD"/' "${FRAG}" > "${OUT}/backup_report_old_FREE_20200101_000000.json"
+    sed -e 's/"host": "[^"]*"/"host": "peer02"/' -e 's/"sid": "FREE"/"sid": "CDB19"/' \
+        "${FRAG}" > "${OUT}/backup_report_peer02_CDB19_20261201_000000.json"
+}
+
+@test "merge: newest fragment per host and sid, hosts listed, valid JSON" {
+    command -v jq > /dev/null || skip "jq not installed (fragment checks need it)"
+    merge_world
+    br merge --in "${OUT}" --out "${TMP}/merged.json"
+    [ "$status" -eq 0 ]
+    run jq -r '[.meta.type, .meta.fragments, (.hosts | length), (.databases | length)] | map(tostring) | join(" ")' \
+        "${TMP}/merged.json"
+    [ "$output" = "merged 2 2 2" ]
+    run jq -r '[.databases[].meta | .sid + "/" + .db_name] | join(",")' "${TMP}/merged.json"
+    [[ "$output" == *"FREE/FREE"* && "$output" == *"CDB19/FREE"* && "$output" != *"OLD"* ]]
+    run jq -r '.databases[] | select(.meta.sid == "FREE") | .archivelog.backup_lag[0].lag' "${TMP}/merged.json"
+    [ "$output" = "4" ]
+}
+
+@test "merge: a foreign file is skipped by name (exit 3), none at all is exit 2" {
+    merge_world
+    echo '{"not": "a fragment"}' > "${OUT}/foreign.json"
+    br merge --in "${OUT}" --out "${TMP}/merged.json"
+    [ "$status" -eq 3 ]
+    [[ "$output" == *"foreign.json skipped: schema_version ''"* ]]
+    # a merged file is no fragment either
+    mkdir -p "${TMP}/only"
+    cp "${TMP}/merged.json" "${TMP}/only/"
+    br merge --in "${TMP}/only"
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"merged.json skipped: a merged file, not a fragment"* ]]
+    [[ "$output" == *"No backup report fragment in ${TMP}/only - nothing merged"* ]]
+}
+
+@test "merge: stdout by default, an existing --out needs --yes" {
+    merge_world
+    br merge --in "${OUT}"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'"type": "merged"'* ]]
+    touch "${TMP}/exists.json"
+    br merge --in "${OUT}" --out "${TMP}/exists.json"
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"exists - use --yes to replace it"* ]]
+    br merge --in "${OUT}" --out "${TMP}/exists.json" --yes
+    [ "$status" -eq 0 ]
+    [ -s "${TMP}/exists.json" ]
+}
+
+@test "show: schedule, runtime per class and lag from a merged file" {
+    merge_world
+    br merge --in "${OUT}" --out "${TMP}/merged.json"
+    br show --in "${TMP}/merged.json" --sid FREE
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"FREE on "*"(database FREE, source controlfile, collected "*", 28 days)"* ]]
+    [[ "$output" == *"inc0 abc_bck_inc0 Fri 21:30"* ]]
+    [[ "$output" == *"inc1 abc_bck_inc1c Mon,Tue,Wed,Thu,Sat 22:30"* ]]
+    [[ "$output" == *"arc abc_bck_arc daily 00:00,06:00,12:00,18:00"* ]]
+    [[ "$output" == *"inc0: 1 job(s), median 1:37:54, min 1:37:54, max 1:37:54"* ]]
+    [[ "$output" == *"inc1: 1 job(s), median 0:11:09, min 0:11:09, max 0:11:09 (1 not COMPLETED)"* ]]
+    [[ "$output" == *"thread 1: last backed up 105, current 109, lag 4"* ]]
+    [[ "$output" == *"1 gap(s) in the backed-up sequences"* ]]
+    [[ "$output" != *"CDB19 on"* ]]
+}
+
+@test "show: median of an even count, default input is the newest fragments" {
+    mock_world
+    printf '%s\n' 'BR_JOB|ARCHIVELOG|2026-12-08T06:00:00|2026-12-08T06:01:00|60|COMPLETED|1|1|1.00|DISK' \
+        'BR_JOB|ARCHIVELOG|2026-12-08T12:00:00|2026-12-08T12:02:00|120|COMPLETED|1|1|1.00|DISK' \
+        'BR_JOB|ARCHIVELOG|2026-12-08T18:00:00|2026-12-08T18:10:00|600|COMPLETED|1|1|1.00|DISK' \
+        'BR_JOB|ARCHIVELOG|2026-12-09T00:00:00|2026-12-09T00:03:00|180|COMPLETED|1|1|1.00|DISK' > "${MOCK}/FREE.jobs"
+    EXTRA_ENV+=(ORADBA_BR_REPORT_DIR="${OUT}")
+    br collect
+    [ "$status" -eq 0 ]
+    br show
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"arc: 4 job(s), median 0:02:30, min 0:01:00, max 0:10:00"* ]]
+}
+
+@test "show: unknown SID or no fragments is exit 2 with the reason" {
+    merge_world
+    br show --in "${OUT}/backup_report_peer02_CDB19_20261201_000000.json" --sid FREE
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"show: SID FREE not found in"* ]]
+    br show --in "${OUT}/backup_report_peer02_CDB19_20261201_000000.json"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"CDB19 on peer02"* ]]
+    EXTRA_ENV+=(ORADBA_BR_REPORT_DIR="${TMP}/empty")
+    br show
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"No fragment in ${TMP}/empty - run collect first or pass --in FILE"* ]]
 }
 

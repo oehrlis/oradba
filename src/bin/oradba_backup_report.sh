@@ -26,6 +26,8 @@
 #                                     and lag per thread (SQL 9.2/9.3, phase 3)
 #              2026.12.14 oes 1.3.0 - collect: DB INCR jobs classed inc0/inc1
 #                                     by the nearest crontab slot (phase 4)
+#              2026.12.14 oes 1.3.0 - merge (newest fragment per host/sid) and
+#                                     show (text summary) (phase 5)
 # Reference..: https://github.com/oehrlis/oradba
 # License....: Apache License Version 2.0, January 2004 as shown
 #              at http://www.apache.org/licenses/
@@ -87,6 +89,11 @@ BR_JSON_ARC=""
 BR_ARC_SUMMARY=""
 BR_WHY=""
 BR_Y=""
+BR_F_HOST=""
+BR_F_SID=""
+BR_F_GEN=""
+BR_SKIPPED=0
+declare -a BR_FILES=()
 BR_M=""
 BR_D=""
 BR_WD=""
@@ -103,7 +110,7 @@ readonly RC_PARTIAL=3
 
 # Implementation phase per subcommand (spec section 17) - a subcommand that is
 # not built yet says so and fails, it never pretends to have run
-declare -A SUBCOMMAND_PHASE=([merge]=5 [render]=6 [show]=5 [gaps]=7)
+declare -A SUBCOMMAND_PHASE=([render]=6 [gaps]=7)
 
 # ------------------------------------------------------------------------------
 # Function: usage
@@ -1701,15 +1708,334 @@ cmd_collect() {
 }
 
 # ------------------------------------------------------------------------------
-# Function: cmd_merge / cmd_render / cmd_show / cmd_gaps
+# Function: br_fragment_meta
+# Purpose.: Read host, sid and generated_at of a fragment file
+# Args....: $1 - Fragment file
+# Returns.: 0 for a schema 1.0 fragment, 1 otherwise (reason in BR_RET)
+# Output..: Sets BR_F_HOST, BR_F_SID, BR_F_GEN
+# Notes...: Reads the line layout this tool writes (one key per line in
+#           "meta") - jq is not assumed (spec decision 4). A merged file is
+#           not a fragment.
+# ------------------------------------------------------------------------------
+br_fragment_meta() {
+    local file="$1" line schema="" merged="false"
+    BR_F_HOST=""
+    BR_F_SID=""
+    BR_F_GEN=""
+    while IFS= read -r line; do
+        case "${line}" in
+            *'"schema_version": "'*) [[ -z "${schema}" ]] && schema="${line#*\"schema_version\": \"}" ;;
+            *'"type": "merged"'*) merged="true" ;;
+            *'"generated_at": "'*) [[ -z "${BR_F_GEN}" ]] && BR_F_GEN="${line#*\"generated_at\": \"}" ;;
+            *'"host": "'*) [[ -z "${BR_F_HOST}" ]] && BR_F_HOST="${line#*\"host\": \"}" ;;
+            *'"sid": "'*) [[ -z "${BR_F_SID}" ]] && BR_F_SID="${line#*\"sid\": \"}" ;;
+            *'"schedule": ['*) break ;;
+        esac
+    done < "${file}"
+    schema="${schema%%\"*}"
+    BR_F_GEN="${BR_F_GEN%%\"*}"
+    BR_F_HOST="${BR_F_HOST%%\"*}"
+    BR_F_SID="${BR_F_SID%%\"*}"
+    if [[ "${merged}" == "true" ]]; then
+        BR_RET="a merged file, not a fragment"
+        return 1
+    fi
+    if [[ "${schema}" != "${SCHEMA_VERSION}" ]]; then
+        BR_RET="schema_version '${schema}' (expected ${SCHEMA_VERSION}, or not a fragment of this tool)"
+        return 1
+    fi
+    if [[ -z "${BR_F_HOST}" || -z "${BR_F_SID}" || -z "${BR_F_GEN}" ]]; then
+        BR_RET="meta.host, meta.sid or meta.generated_at missing"
+        return 1
+    fi
+    return 0
+}
+
+# ------------------------------------------------------------------------------
+# Function: br_select_fragments
+# Purpose.: Pick the newest fragment per (host, sid) from a directory
+# Args....: $1 - Directory
+# Returns.: 0 when at least one fragment was picked, 1 otherwise
+# Output..: Sets BR_FILES (sorted by host, sid) and BR_SKIPPED (count of files
+#           that are no fragment - each named in a WARN)
+# Notes...: Newest = highest generated_at; a host writes its own offset, so
+#           the string order is the time order per (host, sid). Older
+#           fragments are counted at DEBUG level.
+# ------------------------------------------------------------------------------
+br_select_fragments() {
+    local dir="$1" file key older=0
+    local -A newest_file=() newest_gen=()
+    BR_FILES=()
+    BR_SKIPPED=0
+    for file in "${dir%/}"/*.json; do
+        [[ -f "${file}" ]] || continue
+        if ! br_fragment_meta "${file}"; then
+            oradba_log WARN "${file##*/} skipped: ${BR_RET}"
+            BR_SKIPPED=$((BR_SKIPPED + 1))
+            continue
+        fi
+        key="${BR_F_HOST}|${BR_F_SID}"
+        if [[ -z "${newest_gen[${key}]:-}" ]]; then
+            newest_gen[${key}]="${BR_F_GEN}"
+            newest_file[${key}]="${file}"
+        elif [[ "${BR_F_GEN}" > "${newest_gen[${key}]}" ]]; then
+            newest_gen[${key}]="${BR_F_GEN}"
+            newest_file[${key}]="${file}"
+            older=$((older + 1))
+        else
+            older=$((older + 1))
+        fi
+    done
+    oradba_log DEBUG "${dir}: ${#newest_file[@]} (host, sid) pairs, ${older} older fragment(s) not used"
+    local -a keys=()
+    while IFS= read -r key; do
+        [[ -n "${key}" ]] && keys+=("${key}")
+    done < <(printf '%s\n' "${!newest_file[@]}" | sort)
+    for key in "${keys[@]}"; do
+        BR_FILES+=("${newest_file[${key}]}")
+    done
+    ((${#BR_FILES[@]} > 0))
+}
+
+# ------------------------------------------------------------------------------
+# Function: br_write_output
+# Purpose.: Write text to a file (atomically) or to stdout
+# Args....: $1 - Target file, empty or "-" = stdout
+#           $2 - Text
+# Returns.: 0 on success, 1 on failure (logged)
+# Output..: The file or stdout
+# Notes...: An existing file is replaced only with --yes.
+# ------------------------------------------------------------------------------
+br_write_output() {
+    local file="$1" text="$2" tmp
+    if [[ -z "${file}" || "${file}" == "-" ]]; then
+        cat <<< "${text}"
+        return 0
+    fi
+    if [[ -e "${file}" && "${ASSUME_YES}" != "true" ]]; then
+        oradba_log ERROR "${file} exists - use --yes to replace it"
+        return 1
+    fi
+    tmp="${file}.tmp.$$"
+    if ! cat > "${tmp}" <<< "${text}" || ! mv -f "${tmp}" "${file}"; then
+        oradba_log ERROR "Cannot write ${file}"
+        rm -f "${tmp}"
+        return 1
+    fi
+    return 0
+}
+
+# ------------------------------------------------------------------------------
+# Function: cmd_merge
+# Purpose.: merge subcommand - newest fragment per (host, sid) into one file
+# Args....: None (OPT_IN directory, OPT_OUT file or stdout)
+# Returns.: RC_OK, RC_PARTIAL when files were skipped, RC_FAILED when no
+#           fragment was found or the output cannot be written
+# Output..: Merged JSON: meta (schema, type merged, merged_at, fragments),
+#           hosts[], databases[] (the fragments, unchanged, one per entry)
+# ------------------------------------------------------------------------------
+cmd_merge() {
+    if ! br_select_fragments "${OPT_IN}"; then
+        oradba_log ERROR "No backup report fragment in ${OPT_IN} - nothing merged"
+        return "${RC_FAILED}"
+    fi
+    local merged_at file line sep="" hosts="" host
+    local -A seen_host=()
+    merged_at="$(date '+%Y-%m-%dT%H:%M:%S%z')"
+    merged_at="${merged_at%??}:${merged_at#"${merged_at%??}"}"
+    for file in "${BR_FILES[@]}"; do
+        br_fragment_meta "${file}" || true
+        host="${BR_F_HOST}"
+        [[ -n "${seen_host[${host}]:-}" ]] && continue
+        seen_host[${host}]=1
+        br_json_str "${host}"
+        hosts+="${hosts:+, }${BR_RET}"
+    done
+
+    local json="{"$'\n'"  \"meta\": {"$'\n'
+    json+="    \"schema_version\": \"${SCHEMA_VERSION}\","$'\n'
+    json+="    \"type\": \"merged\","$'\n'
+    json+="    \"merged_at\": \"${merged_at}\","$'\n'
+    json+="    \"fragments\": ${#BR_FILES[@]}"$'\n'"  },"$'\n'
+    json+="  \"hosts\": [${hosts}],"$'\n'
+    json+="  \"databases\": ["
+    for file in "${BR_FILES[@]}"; do
+        json+="${sep}"$'\n'
+        local first="true"
+        while IFS= read -r line || [[ -n "${line}" ]]; do
+            if [[ "${first}" == "true" ]]; then
+                json+="    ${line}"
+                first="false"
+            else
+                json+=$'\n'"    ${line}"
+            fi
+        done < "${file}"
+        sep=","
+    done
+    json+=$'\n'"  ]"$'\n'"}"
+
+    if command -v jq > /dev/null 2>&1 && ! jq -e . > /dev/null 2>&1 <<< "${json}"; then
+        oradba_log ERROR "Merged JSON is not valid (jq) - a fragment is damaged; nothing written"
+        return "${RC_FAILED}"
+    fi
+    br_write_output "${OPT_OUT}" "${json}" || return "${RC_FAILED}"
+    oradba_log INFO "merge: ${#BR_FILES[@]} fragment(s) from ${#seen_host[@]} host(s)${OPT_OUT:+ -> ${OPT_OUT}}"
+    if ((BR_SKIPPED > 0)); then
+        oradba_log WARN "merge: ${BR_SKIPPED} file(s) skipped (named above)"
+        return "${RC_PARTIAL}"
+    fi
+    return "${RC_OK}"
+}
+
+# ------------------------------------------------------------------------------
+# Function: br_show_text
+# Purpose.: Text summary of fragment or merged JSON
+# Args....: $1 - SID filter (empty = all)
+#           stdin - fragment or merged JSON in the layout this tool writes
+# Returns.: Exit code of awk
+# Output..: Report text to stdout; the line "BR_SHOWN <n>" at the end
+# Notes...: Per database: schedule grouped by class/service/days, runtime per
+#           class over COMPLETED jobs (median, min, max), archivelog lag per
+#           thread. No column padding.
+# ------------------------------------------------------------------------------
+br_show_text() {
+    awk -v want="$1" '
+        function val(key,   r, p) {
+            p = index($0, "\"" key "\": ")
+            if (p == 0) return ""
+            r = substr($0, p + length(key) + 4)
+            # a string runs to its closing quote, a number or literal to , } or blank
+            if (substr(r, 1, 1) == "\"") { r = substr(r, 2); sub("\".*$", "", r) }
+            else sub("[,} ].*$", "", r)
+            return r
+        }
+        function hms(s,   h, m) {
+            h = int(s / 3600); m = int((s % 3600) / 60)
+            return sprintf("%d:%02d:%02d", h, m, s % 60)
+        }
+        function days(dom, month, dow,   n, a, i, out, names) {
+            split("Sun,Mon,Tue,Wed,Thu,Fri,Sat", names, ",")
+            if (dow == "*") out = "daily"
+            else { n = split(dow, a, ","); out = ""; for (i = 1; i <= n; i++) out = out (i > 1 ? "," : "") names[a[i] + 1] }
+            if (dom != "*") out = out " dom " dom
+            if (month != "*") out = out " month " month
+            return out
+        }
+        function flush(   k, c, n, i, j, t, line, cls) {
+            if (sid == "" || (want != "" && sid != want)) { reset(); return }
+            shown++
+            printf "%s on %s (database %s, source %s%s, collected %s, %s days)\n", sid, host, db, src, \
+                (degraded == "true" ? " degraded" : ""), gen, cdays
+            print "  Schedule:"
+            if (nsk == 0) print "    none in the crontab"
+            for (i = 1; i <= nsk; i++) printf "    %s %s %s %s\n", sk_type[i], sk_svc[i], sk_days[i], sk_times[i]
+            print "  Runtime of COMPLETED jobs:"
+            if (ncls == 0) print "    no jobs in the window"
+            for (i = 1; i <= ncls; i++) {
+                cls = cls_name[i]; n = cnt[cls]
+                if (n == 0) { printf "    %s: %d job(s), none COMPLETED\n", cls, tot[cls]; continue }
+                # insertion sort of the elapsed times
+                for (j = 1; j <= n; j++) v[j] = el[cls, j]
+                for (j = 2; j <= n; j++) { t = v[j]; for (k = j - 1; k >= 1 && v[k] > t; k--) v[k + 1] = v[k]; v[k + 1] = t }
+                med = (n % 2) ? v[(n + 1) / 2] : int((v[n / 2] + v[n / 2 + 1]) / 2)
+                printf "    %s: %d job(s), median %s, min %s, max %s%s\n", cls, n, hms(med), hms(v[1]), hms(v[n]), \
+                    (tot[cls] > n ? sprintf(" (%d not COMPLETED)", tot[cls] - n) : "")
+            }
+            print "  Archivelog backup:"
+            if (nlag == 0) print "    no thread data"
+            for (i = 1; i <= nlag; i++) print "    " lag[i]
+            if (ngap > 0) printf "    %d gap(s) in the backed-up sequences\n", ngap
+            reset()
+        }
+        function reset() {
+            sid = ""; host = ""; db = ""; src = ""; degraded = ""; gen = ""; cdays = ""
+            nsk = 0; ncls = 0; nlag = 0; ngap = 0
+            delete sk_key; delete cnt; delete tot; delete el; delete seen_cls
+        }
+        BEGIN { reset(); shown = 0 }
+        /"generated_at": "/ { if (sid != "") flush(); gen = val("generated_at") }
+        /"host": "/         { host = val("host") }
+        /"sid": "/          { sid = val("sid") }
+        /"db_name": "/      { db = val("db_name") }
+        /"source": "/       { src = val("source") }
+        /"source_degraded": / { degraded = val("source_degraded") }
+        /"collect_days": /  { cdays = val("collect_days") }
+        /\{ "type": "/ {
+            key = val("type") "|" val("service") "|" val("dom") "|" val("month") "|" val("dow")
+            tm = sprintf("%02d:%02d", val("hour"), val("minute"))
+            if (!(key in sk_key)) {
+                nsk++; sk_key[key] = nsk
+                sk_type[nsk] = val("type"); sk_svc[nsk] = val("service")
+                sk_days[nsk] = days(val("dom"), val("month"), val("dow")); sk_times[nsk] = tm
+            } else {
+                sk_times[sk_key[key]] = sk_times[sk_key[key]] "," tm
+            }
+        }
+        /\{ "class": "/ {
+            cls = val("class")
+            if (!(cls in seen_cls)) { seen_cls[cls] = 1; ncls++; cls_name[ncls] = cls; cnt[cls] = 0; tot[cls] = 0 }
+            tot[cls]++
+            if (val("status") == "COMPLETED" && val("elapsed_s") ~ /^[0-9]+$/) { cnt[cls]++; el[cls, cnt[cls]] = val("elapsed_s") + 0 }
+        }
+        /\{ "thread": .*"gap_start_seq"/ { ngap++ }
+        /\{ "thread": .*"last_backed_up_seq"/ {
+            nlag++
+            lag[nlag] = sprintf("thread %s: last backed up %s, current %s, lag %s", val("thread"), \
+                val("last_backed_up_seq"), val("current_seq"), val("lag"))
+        }
+        END { if (sid != "") flush(); print "BR_SHOWN " shown }
+    '
+}
+
+# ------------------------------------------------------------------------------
+# Function: cmd_show
+# Purpose.: show subcommand - text summary per SID
+# Args....: None (OPT_SID, OPT_IN; default input: newest fragments in
+#           ORADBA_BR_REPORT_DIR)
+# Returns.: RC_OK, RC_FAILED when there is no input or the SID is not in it
+# Output..: Report text to stdout
+# ------------------------------------------------------------------------------
+cmd_show() {
+    local input="" text line count=0 report=""
+    if [[ -n "${OPT_IN}" ]]; then
+        input="$(cat "${OPT_IN}")"
+    else
+        if [[ ! -d "${ORADBA_BR_REPORT_DIR}" ]] || ! br_select_fragments "${ORADBA_BR_REPORT_DIR}"; then
+            oradba_log ERROR "No fragment in ${ORADBA_BR_REPORT_DIR} - run collect first or pass --in FILE"
+            return "${RC_FAILED}"
+        fi
+        local file
+        for file in "${BR_FILES[@]}"; do
+            input+="$(cat "${file}")"$'\n'
+        done
+    fi
+    text="$(br_show_text "${OPT_SID}" <<< "${input}")" || {
+        oradba_log ERROR "show: awk failed"
+        return "${RC_FAILED}"
+    }
+    while IFS= read -r line; do
+        if [[ "${line}" == "BR_SHOWN "* ]]; then
+            count="${line#BR_SHOWN }"
+        else
+            report+="${report:+$'\n'}${line}"
+        fi
+    done <<< "${text}"
+    if ((count == 0)); then
+        oradba_log ERROR "show: ${OPT_SID:+SID ${OPT_SID} }not found in ${OPT_IN:-${ORADBA_BR_REPORT_DIR}}"
+        return "${RC_FAILED}"
+    fi
+    cat <<< "${report}"
+    return "${RC_OK}"
+}
+
+# ------------------------------------------------------------------------------
+# Function: cmd_render / cmd_gaps
 # Purpose.: Subcommand handlers that are not built yet
 # Args....: None (options are parsed into OPT_* and ORADBA_BR_*)
 # Returns.: RC_FAILED (br_not_implemented)
 # Output..: Error to log
 # ------------------------------------------------------------------------------
-cmd_merge() { br_not_implemented; }
 cmd_render() { br_not_implemented; }
-cmd_show() { br_not_implemented; }
 cmd_gaps() { br_not_implemented; }
 
 # ------------------------------------------------------------------------------
