@@ -6,7 +6,7 @@
 # Name.......: test_db_lifecycle.bats
 # Author.....: Stefan Oehrli (oes) stefan.oehrli@oradba.ch
 # Editor.....: Stefan Oehrli
-# Date.......: 2026.12.02
+# Date.......: 2026.12.14
 # Revision...: 1.2.0
 # Purpose....: BATS tests for the DB lifecycle building blocks
 # Notes......: oradba_dbca.sh --template-type dbt|clone, oradba_datapatch.sh,
@@ -33,6 +33,9 @@ setup() {
     export ORATAB="${TMP}/oratab"
     export ORATAB_FILE="${TMP}/oratab"
     export TMPDIR="${TMP}"
+    # oradba_core.conf defaults to auto-creating sid.<SID>.conf in
+    # ${ORADBA_BASE}/etc - that is src/etc of the checkout here (#245)
+    export ORADBA_AUTO_CREATE_SID_CONFIG=false
     mkdir -p "${ORACLE_HOME}/bin" "${ORACLE_HOME}/OPatch" "${ORACLE_HOME}/perl/bin" \
         "${ORACLE_HOME}/dbs" "${ORACLE_BASE}" "${ORADBA_LOG_DIR}"
     printf 'TDB:%s:N\n' "${ORACLE_HOME}" > "${ORATAB}"
@@ -102,6 +105,11 @@ STUB
 
 teardown() {
     rm -rf "${TMP}"
+}
+
+@test "status --check writes no SID config into the source tree (#245)" {
+    run "${BIN}/oradba_dbctl.sh" status --check TDB
+    [ ! -e "${PROJECT_ROOT}/src/etc/sid.TDB.conf" ]
 }
 
 # ------------------------------------------------------------------------------

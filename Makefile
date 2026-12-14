@@ -614,6 +614,7 @@ clean-test-configs: ## Clean test-generated SID config files
 	@rm -f $(ETC_DIR)/sid.TESTDB.conf 2>/dev/null || true
 	@rm -f $(ETC_DIR)/sid.TESTDB1.conf 2>/dev/null || true
 	@rm -f $(ETC_DIR)/sid.TESTDB2.conf 2>/dev/null || true
+	@rm -f $(ETC_DIR)/sid.TDB.conf 2>/dev/null || true
 	@echo -e "$(COLOR_GREEN)✓ Test config files cleaned$(COLOR_RESET)"
 
 .PHONY: clean-all
