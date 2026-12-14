@@ -166,5 +166,5 @@ see the project repository documentation.
 ---
 
 **API Reference Version:** 1.0  
-**Last Generated:** 2026-12-03  
-**OraDBA Version:** v1.2.2
+**Last Generated:** 2026-12-14  
+**OraDBA Version:** v1.3.0
