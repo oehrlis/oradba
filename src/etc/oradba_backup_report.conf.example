@@ -37,3 +37,9 @@
 
 # Default render window: week | weekend | day (render --window)
 #ORADBA_BR_RENDER_WINDOW=week
+
+# Keys of the RMAN catalog connect in ${ORACLE_BASE}/admin/<SID>/etc/rman.conf
+# (tvdbackup) or oradba_rman.conf (oradba_rman.sh), space separated; the last
+# match in the file wins. The file is read, never sourced. Empty value or
+# "nocatalog" = controlfile.
+#ORADBA_BR_CATALOG_KEYS="RMAN_CATALOG"

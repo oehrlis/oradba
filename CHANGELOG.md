@@ -15,6 +15,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value is an error, never a silent default. Template `src/etc/oradba_backup_report.conf.example`. BasEnv mode is
   detected and only recorded. The subcommands themselves follow in phases 2-7 - until then each fails with exit 2
   and names its phase. 32 bats tests.
+- `oradba_backup_report.sh collect` (phase 2 of 8): one JSON fragment per SID
+  (`backup_report_<host>_<sid>_<stamp>.json`, schema 1.0, `meta` + `schedule` + `jobs`). SIDs from oratab
+  (`--sid ALL`, skips ASM, `-MGMTDB` and dummy entries) or `--sid` list. Schedule from `crontab -l`: only lines that
+  call `rman_exec.ksh`, `oradba_backup.sh` or `oradba_rman.sh` with a `<name>_bck_inc0|inc1c|arc` service and
+  `-t SID` / `--sid SID[,SID]`; lists, ranges, steps, names, `@weekly`-style macros, dow 0/7 = Sunday; one record
+  per minute/hour, raw line kept. Every backup line that cannot be used is named in a WARN. Runtimes from
+  `V$RMAN_BACKUP_JOB_DETAILS`, or `RC_RMAN_BACKUP_JOB_DETAILS` (filtered by DBID) when
+  `$ORACLE_BASE/admin/<SID>/etc/rman.conf` (else `oradba_rman.conf`) names a catalog; the file is read, never
+  sourced, the connect goes to sqlplus on stdin and is never logged. An unreachable catalog falls back to the
+  controlfile with `source_degraded`. A SID below MOUNTED gets no fragment (exit 3 partial, 2 none). sqlplus gets
+  `ORACLE_SID`/`ORACLE_HOME` per call; the caller environment stays untouched (BasEnv). New key
+  `ORADBA_BR_CATALOG_KEYS` (default `RMAN_CATALOG`). `DB INCR` jobs stay `incr_unknown` until phase 4. 16 new bats
+  tests against a mock sqlplus and crontab (`tests/fixtures/backup_report/`).
 - `aud_splunk_at_detection_remove.sql`: cleanup counterpart of `aud_splunk_at_detection_setup.sql`. Disables
   (`NOAUDIT POLICY`) and drops (`DROP AUDIT POLICY`) the unified audit policy `ODB_SPLUNK_SESSION_AUD` and removes
   the logon trigger, the sync procedure and the scheduler job. Idempotent; reports every missing object. The

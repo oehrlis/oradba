@@ -6,12 +6,15 @@
 # Name.......: test_oradba_backup_report.bats
 # Author.....: Stefan Oehrli (oes) stefan.oehrli@oradba.ch
 # Editor.....: Stefan Oehrli
-# Date.......: 2026.12.11
+# Date.......: 2026.12.14
 # Revision...: 1.3.0
 # Purpose....: BATS tests for oradba_backup_report.sh
 # Notes......: Phase 1: script header, subcommand dispatch, option parsing,
 #              config cascade (code default -> environment -> config file ->
-#              command line), BasEnv detection. Every run starts from an empty
+#              command line), BasEnv detection. Phase 2: collect - crontab
+#              parser (unit tests via source), source resolution, fragment
+#              writer against a mock sqlplus and crontab
+#              (tests/fixtures/backup_report). Every run starts from an empty
 #              environment (env -i) - the developer shell exports ORADBA_*
 #              variables that no target host has.
 # Reference..: https://github.com/oehrlis/oradba
@@ -60,9 +63,8 @@ br() {
 
 @test "conventions: shellcheck clean" {
     command -v shellcheck > /dev/null || skip "shellcheck not installed"
-    # --norc: .shellcheckrc carries a directive that shellcheck 0.12 rejects
-    # (SC1107); the flags below are the ones of make lint-shell
-    run shellcheck --norc -x -S warning -e SC1091 --shell=bash "${SCRIPT}"
+    # same flags as make lint-shell, .shellcheckrc applies
+    run shellcheck -x -S warning "${SCRIPT}"
     [ "$status" -eq 0 ]
 }
 
@@ -144,12 +146,9 @@ br() {
 @test "subcommands not built yet fail with exit 2 and say so" {
     touch "${TMP}/merged.json"
     mkdir -p "${TMP}/frag"
-    br collect
-    [ "$status" -eq 2 ]
-    [[ "$output" == *"collect is not implemented yet (phase 2"*"nothing was done"* ]]
     br merge --in "${TMP}/frag"
     [ "$status" -eq 2 ]
-    [[ "$output" == *"merge is not implemented yet (phase 5"* ]]
+    [[ "$output" == *"merge is not implemented yet (phase 5"*"nothing was done"* ]]
     br render --in "${TMP}/merged.json" --format svg
     [ "$status" -eq 2 ]
     [[ "$output" == *"render is not implemented yet (phase 6"* ]]
@@ -237,10 +236,11 @@ br() {
     # With the keys enabled, the documented defaults are the code defaults
     sed 's/^#ORADBA_BR_/ORADBA_BR_/' "${example}" > "${TMP}/enabled.conf"
     run grep -c '^ORADBA_BR_' "${TMP}/enabled.conf"
-    [ "$output" -eq 7 ]
+    [ "$output" -eq 8 ]
     br collect --dry-run --config "${TMP}/enabled.conf"
     [ "$status" -eq 0 ]
     [[ "$output" == *"ORADBA_BR_DAYS=28"* ]]
+    [[ "$output" == *"ORADBA_BR_CATALOG_KEYS=RMAN_CATALOG"* ]]
     [[ "$output" == *"ORADBA_BR_REPORT_DIR=${LOG_DIR}/backup_report"* ]]
     [[ "$output" == *"ORADBA_BR_SLOT_TOLERANCE_MIN=90"* ]]
     [[ "$output" == *"ORADBA_BR_CRIT_LAG=20"* ]]
@@ -276,6 +276,13 @@ br() {
     br gaps --dry-run --warn-lag 30
     [ "$status" -eq 1 ]
     [[ "$output" == *"Warning lag (30) is above critical lag (20)"* ]]
+}
+
+@test "config: catalog keys are variable names" {
+    EXTRA_ENV=(ORADBA_BR_CATALOG_KEYS="RMAN_CATALOG 1BAD")
+    br collect --dry-run
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"ORADBA_BR_CATALOG_KEYS='RMAN_CATALOG 1BAD' - one or more variable names"* ]]
 }
 
 @test "config: service prefix allows letters, digits and _ only" {
@@ -375,4 +382,288 @@ br() {
     br collect --dry-run
     [ "$status" -eq 0 ]
     [[ "$output" == *"Environment mode: basenv-maximal"* ]]
+}
+
+# --- collect: helpers ---------------------------------------------------------
+
+# Mock world: oratab, Oracle home with a mock sqlplus, crontab on PATH
+mock_world() {
+    FIX="${PROJECT_ROOT}/tests/fixtures/backup_report"
+    MOCK="${TMP}/mock"
+    OH="${TMP}/oh"
+    OBASE="${TMP}/obase"
+    OUT="${TMP}/frag"
+    mkdir -p "${MOCK}" "${OH}/bin" "${TMP}/bin" "${OBASE}"
+    cp "${FIX}/mock_sqlplus.sh" "${OH}/bin/sqlplus"
+    cat > "${TMP}/bin/crontab" << 'EOF'
+#!/usr/bin/env bash
+if [[ -f "${BR_MOCK_DIR}/crontab" ]]; then
+    cat "${BR_MOCK_DIR}/crontab"
+    exit 0
+fi
+echo "no crontab for oracle" >&2
+exit 1
+EOF
+    chmod +x "${TMP}/bin/crontab"
+    cp "${FIX}/crontab.txt" "${MOCK}/crontab"
+    cp "${FIX}/FREE.jobs" "${MOCK}/FREE.jobs"
+    printf 'FREE:%s:N\n' "${OH}" > "${TMP}/oratab"
+    PATH="${TMP}/bin:${PATH}"
+    EXTRA_ENV=(BR_MOCK_DIR="${MOCK}" ORADBA_ORATAB="${TMP}/oratab" ORACLE_BASE="${OBASE}"
+        ORADBA_BR_SERVICE_PREFIX=abc_bck_)
+}
+
+# The one fragment of a SID in OUT, path in FRAG
+fragment_of() {
+    local -a files=("${OUT}"/backup_report_*_"$1"_*.json)
+    [ "${#files[@]}" -eq 1 ] || return 1
+    [ -f "${files[0]}" ] || return 1
+    FRAG="${files[0]}"
+}
+
+# Parse crontab text with the script functions: records to output, log to LOGF
+parse_cron() {
+    LOGF="${TMP}/parse.log"
+    run env -i PATH="${PATH}" HOME="${HOME_DIR}" ORADBA_NO_COLOR=1 ORADBA_BR_SERVICE_PREFIX="${2:-}" \
+        bash -c 'source "$1"; br_parse_crontab "$2" 2> "$3"; for r in "${BR_SCHED[@]}"; do
+            IFS=$'"'"'\t'"'"' read -r -a f <<< "$r"; printf "%s %s %s %s %s %s %s %s\n" "${f[@]:0:8}"; done' \
+        _ "${SCRIPT}" "$1" "${LOGF}"
+}
+
+# --- collect: crontab parser (unit) -------------------------------------------
+
+@test "cron: fields are expanded, dow 0/7 and names are Sunday" {
+    run env -i PATH="${PATH}" HOME="${HOME_DIR}" bash -c 'source "$1"
+        for f in "1-5" "0,7" "5-7" "sun,sat" "mon-fri" "*/2"; do br_cron_expand "$f" 0 6 dow; printf "%s\n" "$BR_RET"; done
+        br_cron_expand "*/15" 0 59 minute; printf "%s\n" "$BR_RET"
+        br_cron_expand "5/20" 0 59 minute; printf "%s\n" "$BR_RET"
+        br_cron_expand "jan,dec" 1 12 month; printf "%s\n" "$BR_RET"
+        for bad in "61" "1-" "*/0" "x" "5-1" "1,,2"; do
+            if br_cron_expand "$bad" 0 59 minute; then printf "accepted %s\n" "$bad"; fi
+        done
+        if br_cron_expand 8 0 6 dow; then printf "accepted dow 8\n"; fi' _ "${SCRIPT}"
+    [ "$status" -eq 0 ]
+    [ "${lines[0]}" = "1,2,3,4,5" ]
+    [ "${lines[1]}" = "0" ]
+    [ "${lines[2]}" = "0,5,6" ]
+    [ "${lines[3]}" = "0,6" ]
+    [ "${lines[4]}" = "1,2,3,4,5" ]
+    [ "${lines[5]}" = "0,2,4,6" ]
+    [ "${lines[6]}" = "0,15,30,45" ]
+    [ "${lines[7]}" = "5,25,45" ]
+    [ "${lines[8]}" = "1,12" ]
+    [ "${#lines[@]}" -eq 9 ]
+}
+
+@test "cron: backup lines become schedule records, one per minute/hour" {
+    parse_cron "$(cat "${PROJECT_ROOT}/tests/fixtures/backup_report/crontab.txt")" abc_bck_
+    [ "$status" -eq 0 ]
+    [ "${lines[0]}" = "FREE inc0 abc_bck_inc0 30 21 * * 5" ]
+    [ "${lines[1]}" = "FREE inc1 abc_bck_inc1c 30 22 * * 1,2,3,4,6" ]
+    [ "${lines[2]}" = "FREE arc abc_bck_arc 0 0 * * *" ]
+    [ "${lines[5]}" = "FREE arc abc_bck_arc 0 18 * * *" ]
+    [ "${lines[6]}" = "CDB19 inc0 abc_bck_inc0 15 1 * * 0" ]
+    [ "${lines[7]}" = "CDB21 inc0 abc_bck_inc0 15 1 * * 0" ]
+    [ "${#lines[@]}" -eq 8 ]
+}
+
+@test "cron: foreign and unusable lines never reach the schedule and are named" {
+    parse_cron "$(cat "${PROJECT_ROOT}/tests/fixtures/backup_report/crontab.txt")" abc_bck_
+    [[ "${output}" != *"backup_home"* ]]
+    run cat "${LOGF}"
+    [[ "$output" == *"skipped (no rman_exec.ksh, oradba_backup.sh or oradba_rman.sh): 45 3 * * 2 /bin/echo"* ]]
+    [[ "$output" == *"skipped (no -t SID or --sid SID): 0 4 * * 3"* ]]
+    [[ "$output" == *"1 backup line(s) of another service prefix ignored"* ]]
+    [[ "$output" != *"backup_home"* ]]
+}
+
+@test "cron: empty prefix takes any <name>_bck_ service" {
+    parse_cron "$(cat "${PROJECT_ROOT}/tests/fixtures/backup_report/crontab.txt")" ""
+    [ "${#lines[@]}" -eq 9 ]
+    [ "${lines[8]}" = "FREE inc0 xyz_bck_inc0 0 5 * * 3" ]
+}
+
+@test "cron: macros, invalid fields and options with =" {
+    local text
+    text=$'@weekly /x/rman_exec.ksh -t=FREE -s abc_bck_inc0\n'
+    text+=$'@reboot /x/rman_exec.ksh -t FREE -s abc_bck_arc\n'
+    text+=$'61 1 * * * /x/rman_exec.ksh -t FREE -s abc_bck_arc\n'
+    text+=$'0 1 * * 9 /x/rman_exec.ksh -t FREE -s abc_bck_arc\n'
+    text+=$'0 1 * * * /x/oradba_backup.sh --sid=1BAD abc_bck_arc\n'
+    text+=$'  0 3 1 jan * "/x/oradba_backup.sh" --sid "FREE" "abc_bck_inc1"'
+    parse_cron "${text}" abc_bck_
+    [ "${lines[0]}" = "FREE inc0 abc_bck_inc0 0 0 * * 0" ]
+    [ "${lines[1]}" = "FREE inc1 abc_bck_inc1 0 3 1 1 *" ]
+    [ "${#lines[@]}" -eq 2 ]
+    run cat "${LOGF}"
+    [[ "$output" == *"@reboot has no schedule time"* ]]
+    [[ "$output" == *"minute field '61'"* ]]
+    [[ "$output" == *"dow field '9'"* ]]
+    [[ "$output" == *"invalid SID '1BAD'"* ]]
+}
+
+# --- collect: end to end with mock sqlplus ------------------------------------
+
+@test "collect: controlfile fragment with schedule and jobs" {
+    command -v jq > /dev/null || skip "jq not installed (fragment checks need it)"
+    mock_world
+    br collect --out "${OUT}"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"collect: 1 fragment(s) written, 0 SID(s) without datapoint"* ]]
+    fragment_of FREE
+    run jq -r '.meta | [.schema_version, .sid, .db_name, .source, .source_degraded, .degraded_reason,
+        .basenv_mode, .collect_days] | map(tostring) | join(" ")' "${FRAG}"
+    [ "$output" = "1.0 FREE FREE controlfile false null standalone 28" ]
+    run jq -r '.meta.generated_at' "${FRAG}"
+    [[ "$output" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$ ]]
+    run jq -r '[.schedule[] | .type] | join(",")' "${FRAG}"
+    [ "$output" = "inc0,inc1,arc,arc,arc,arc" ]
+    run jq -r '.schedule[0] | [.minute, .hour, .dow, .raw] | map(tostring) | join("|")' "${FRAG}"
+    [[ "$output" == "30|21|5|30 21 * * 5 /u00/app/oracle/local/dba/bin/rman_exec.ksh -t FREE"* ]]
+    run jq -r '[.jobs[] | .class] | join(",")' "${FRAG}"
+    [ "$output" = "inc0,incr_unknown,arc,incr_unknown" ]
+    run jq -r '.jobs[0] | [.elapsed_s, .input_bytes, .output_bytes, .compression_ratio, .output_device_type]
+        | map(tostring) | join(" ")' "${FRAG}"
+    [ "$output" = "5874 123456789 23456789 5.26 DISK" ]
+    run jq -r '.jobs[3] | [.end, .status, .compression_ratio] | map(tostring) | join(" ")' "${FRAG}"
+    [ "$output" = "null RUNNING null" ]
+    run grep -c 'v\$rman_backup_job_details' "${MOCK}/calls.log"
+    [ "$output" -eq 1 ]
+    run grep -c 'SYSDATE - 28$' "${MOCK}/calls.log"
+    [ "$output" -eq 1 ]
+}
+
+@test "collect: --days goes into the query and the fragment" {
+    command -v jq > /dev/null || skip "jq not installed (fragment checks need it)"
+    mock_world
+    br collect --out "${OUT}" --days 7
+    [ "$status" -eq 0 ]
+    fragment_of FREE
+    run jq -r '.meta.collect_days' "${FRAG}"
+    [ "$output" = "7" ]
+    run grep -c 'SYSDATE - 7$' "${MOCK}/calls.log"
+    [ "$output" -eq 1 ]
+}
+
+@test "collect: catalog from rman.conf, connect only on stdin, never logged" {
+    command -v jq > /dev/null || skip "jq not installed (fragment checks need it)"
+    mock_world
+    mkdir -p "${OBASE}/admin/FREE/etc"
+    printf 'RMAN_CATALOG="rman19/S3cretPw@catdb"\n' > "${OBASE}/admin/FREE/etc/rman.conf"
+    cp "${MOCK}/FREE.jobs" "${MOCK}/FREE.catalog_jobs"
+    br collect --out "${OUT}" --debug
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"S3cretPw"* ]]
+    fragment_of FREE
+    run jq -r '.meta | [.source, .source_degraded] | map(tostring) | join(" ")' "${FRAG}"
+    [ "$output" = "catalog false" ]
+    run grep -c '^CONNECT rman19/S3cretPw@catdb$' "${MOCK}/calls.log"
+    [ "$output" -eq 1 ]
+    run grep '^ARGV:.*S3cretPw' "${MOCK}/calls.log"
+    [ "$status" -eq 1 ]
+    run grep -c 'WHERE dbid = 1234567890' "${MOCK}/calls.log"
+    [ "$output" -eq 1 ]
+    run grep -c 'S3cretPw' "${FRAG}"
+    [ "$output" -eq 0 ]
+    # the controlfile was not queried for the jobs
+    run grep -c 'v\$rman_backup_job_details' "${MOCK}/calls.log"
+    [ "$output" -eq 0 ]
+}
+
+@test "collect: unreachable catalog falls back to the controlfile, flagged degraded" {
+    command -v jq > /dev/null || skip "jq not installed (fragment checks need it)"
+    mock_world
+    mkdir -p "${OBASE}/admin/FREE/etc"
+    printf 'export RMAN_CATALOG=rman19/pw@catdb\n' > "${OBASE}/admin/FREE/etc/oradba_rman.conf"
+    touch "${MOCK}/catalog_fail"
+    br collect --out "${OUT}"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"FREE: catalog unreachable"*"ORA-12154"*"falling back to the controlfile"* ]]
+    fragment_of FREE
+    run jq -r '.meta | [.source, .source_degraded, .degraded_reason] | map(tostring) | join(" | ")' "${FRAG}"
+    [[ "$output" == "controlfile | true | catalog unreachable: catalog query failed (sqlplus rc 1, ORA-12154"* ]]
+    run jq -r '.jobs | length' "${FRAG}"
+    [ "$output" = "4" ]
+}
+
+@test "collect: nocatalog and shell expansion in rman.conf" {
+    command -v jq > /dev/null || skip "jq not installed (fragment checks need it)"
+    mock_world
+    mkdir -p "${OBASE}/admin/FREE/etc"
+    printf 'RMAN_CATALOG=nocatalog\n' > "${OBASE}/admin/FREE/etc/rman.conf"
+    br collect --out "${OUT}"
+    [ "$status" -eq 0 ]
+    fragment_of FREE
+    run jq -r '.meta | [.source, .source_degraded] | map(tostring) | join(" ")' "${FRAG}"
+    [ "$output" = "controlfile false" ]
+    rm -f "${OUT:?}"/*.json
+    # shellcheck disable=SC2016 # literal ${CAT_PW} in the file
+    printf 'CATALOG_CONNECT="rman/${CAT_PW}@catdb"\n' > "${OBASE}/admin/FREE/etc/rman.conf"
+    EXTRA_ENV+=(ORADBA_BR_CATALOG_KEYS="RMAN_CATALOG CATALOG_CONNECT")
+    br collect --out "${OUT}"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"uses shell expansion"* ]]
+    fragment_of FREE
+    run jq -r '.meta | [.source, .source_degraded] | map(tostring) | join(" ")' "${FRAG}"
+    [ "$output" = "controlfile true" ]
+}
+
+@test "collect: SID not mounted or unknown gets no fragment, exit 3 partial, 2 none" {
+    mock_world
+    printf 'FREE:%s:N\nDOWN1:%s:N\nNOMNT:%s:Y\n+ASM:%s:N\nTMPL:%s:D\n# comment\n' \
+        "${OH}" "${OH}" "${OH}" "${OH}" "${OH}" > "${TMP}/oratab"
+    echo down > "${MOCK}/DOWN1.status"
+    echo STARTED > "${MOCK}/NOMNT.status"
+    br collect --out "${OUT}"
+    [ "$status" -eq 3 ]
+    [[ "$output" == *"DOWN1: instance not available"*"ORA-01034"*"no datapoint"* ]]
+    [[ "$output" == *"NOMNT: instance STARTED, needs at least MOUNTED - no datapoint"* ]]
+    [[ "$output" == *"collect: 1 fragment(s) written, 2 SID(s) without datapoint"* ]]
+    [[ "$output" != *"+ASM"* && "$output" != *"TMPL"* ]]
+    rm -f "${OUT:?}"/*.json
+    br collect --out "${OUT}" --sid DOWN1,NOPE
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"NOPE: not in oratab and not the current ORACLE_SID - no datapoint"* ]]
+    run ls -A "${OUT}"
+    [ -z "$output" ]
+}
+
+@test "collect: a failing controlfile query is no datapoint" {
+    mock_world
+    touch "${MOCK}/local_fail"
+    br collect --out "${OUT}"
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"controlfile query failed (sqlplus rc 1, ORA-01219"* ]]
+}
+
+@test "collect: no crontab means an empty schedule, not a failure" {
+    command -v jq > /dev/null || skip "jq not installed (fragment checks need it)"
+    mock_world
+    rm "${MOCK}/crontab"
+    br collect --out "${OUT}"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"No crontab for this user"* ]]
+    fragment_of FREE
+    run jq -r '.schedule | length' "${FRAG}"
+    [ "$output" = "0" ]
+}
+
+@test "collect: quotes and backslashes in a crontab line stay valid JSON" {
+    command -v jq > /dev/null || skip "jq not installed (fragment checks need it)"
+    mock_world
+    printf '%s\n' '0 1 * * 1 /x/rman_exec.ksh -t FREE -s abc_bck_arc --note "a \ b"' > "${MOCK}/crontab"
+    br collect --out "${OUT}"
+    [ "$status" -eq 0 ]
+    fragment_of FREE
+    run jq -r '.schedule[0].raw' "${FRAG}"
+    [ "$output" = '0 1 * * 1 /x/rman_exec.ksh -t FREE -s abc_bck_arc --note "a \ b"' ]
+}
+
+@test "collect: sqlplus runs with the SID of the fragment, the caller environment stays" {
+    mock_world
+    EXTRA_ENV+=(ORACLE_SID=OTHER ORACLE_HOME=/nowhere)
+    br collect --out "${OUT}" --sid FREE
+    [ "$status" -eq 0 ]
+    run grep -c "^SID: FREE HOME: ${OH}\$" "${MOCK}/calls.log"
+    [ "$output" -ge 2 ]
 }

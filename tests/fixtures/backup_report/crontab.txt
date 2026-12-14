@@ -1,0 +1,10 @@
+# backup jobs of this host (fixture, neutral names)
+MAILTO=""
+30 21 * * 5 /u00/app/oracle/local/dba/bin/rman_exec.ksh -t FREE -s abc_bck_inc0 > /dev/null 2>&1
+30 22 * * 1-4,6 /u00/app/oracle/local/dba/bin/rman_exec.ksh -t FREE -s abc_bck_inc1c > /dev/null 2>&1
+0 */6 * * * /u00/app/oracle/local/dba/bin/rman_exec.ksh -t FREE -s abc_bck_arc > /dev/null 2>&1
+15 1 * * 0,7 /opt/oradba/bin/oradba_rman.sh --sid CDB19,CDB21 abc_bck_inc0
+0 2 * * * /usr/local/bin/backup_home.sh --target /backup
+45 3 * * 2 /bin/echo abc_bck_inc0 for FREE
+0 4 * * 3 /u00/app/oracle/local/dba/bin/rman_exec.ksh -s abc_bck_inc0
+0 5 * * 3 /u00/app/oracle/local/dba/bin/rman_exec.ksh -t FREE -s xyz_bck_inc0
