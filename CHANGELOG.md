@@ -17,7 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and names its phase. 32 bats tests.
 - `aud_splunk_at_detection_remove.sql`: cleanup counterpart of `aud_splunk_at_detection_setup.sql`. Disables
   (`NOAUDIT POLICY`) and drops (`DROP AUDIT POLICY`) the unified audit policy `ODB_SPLUNK_SESSION_AUD` and removes
-  the logon trigger, the sync procedure and the scheduler job. Idempotent; reports every missing object.
+  the logon trigger, the sync procedure and the scheduler job. Idempotent; reports every missing object. The
+  NOAUDIT form follows `ENABLED_OPTION`: `BY` user, `BY USERS WITH GRANTED ROLES`, and one `NOAUDIT POLICY`
+  without clause for `EXCEPT` or `ALL USERS` (NOAUDIT has no EXCEPT form).
 - `doc/notes/splunk-archive-timestamp.md`: design note for the Splunk archive timestamp scripts (K-AT, K-WD),
   referenced by the scripts and job comments but missing from the repository. Open points are marked `<TBD: ...>`.
 

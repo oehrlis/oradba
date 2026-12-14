@@ -62,9 +62,19 @@ SET LINESIZE 160 PAGESIZE 200
 
 DECLARE
 
+  -- Types
+  TYPE t_enabled_rec IS RECORD (
+    enabled_option audit_unified_enabled_policies.enabled_option%TYPE,
+    entity_name    audit_unified_enabled_policies.entity_name%TYPE,
+    entity_type    audit_unified_enabled_policies.entity_type%TYPE
+  );
+  TYPE t_enabled_tab IS TABLE OF t_enabled_rec;
+
   -- Variables
-  l_count   PLS_INTEGER;
-  l_sql     VARCHAR2(4000);
+  l_count       PLS_INTEGER;
+  l_sql         VARCHAR2(4000);
+  l_enabled     t_enabled_tab;
+  l_plain_done  BOOLEAN := FALSE;
 
 BEGIN
 
@@ -89,24 +99,41 @@ BEGIN
   -- ------------------------------------------------------------------
   -- Step 2: NOAUDIT POLICY for every entity the policy is enabled for
   --         (counterpart of AUDIT POLICY ... BY <splunk user> in setup)
+  --         ENABLED_OPTION decides the form:
+  --           BY USER         -> NOAUDIT POLICY ... BY <user>
+  --           BY GRANTED ROLE -> NOAUDIT POLICY ... BY USERS WITH GRANTED ROLES <role>
+  --           EXCEPT USER     -> NOAUDIT POLICY ... (no clause; NOAUDIT has no
+  --                              EXCEPT form, one row per excepted user, run once)
+  --           ALL USERS       -> NOAUDIT POLICY ... (no clause, run once)
+  --         The rows are collected first, NOAUDIT changes the view.
   -- ------------------------------------------------------------------
   sys.dbms_output.put_line('Step 2: NOAUDIT POLICY ODB_SPLUNK_SESSION_AUD...');
   l_count := 0;
-  FOR r IN (SELECT entity_name, entity_type
-            FROM   audit_unified_enabled_policies
-            WHERE  policy_name = 'ODB_SPLUNK_SESSION_AUD') LOOP
-    IF r.entity_name = 'ALL USERS' THEN
-      l_sql := 'NOAUDIT POLICY ODB_SPLUNK_SESSION_AUD';
-    ELSIF r.entity_type = 'ROLE' THEN
+  SELECT enabled_option, entity_name, entity_type
+  BULK COLLECT INTO l_enabled
+  FROM   audit_unified_enabled_policies
+  WHERE  policy_name = 'ODB_SPLUNK_SESSION_AUD';
+  FOR i IN 1 .. l_enabled.COUNT LOOP
+    l_sql := NULL;
+    IF l_enabled(i).enabled_option LIKE 'EXCEPT%'
+       OR l_enabled(i).entity_name = 'ALL USERS' THEN
+      IF NOT l_plain_done THEN
+        l_sql := 'NOAUDIT POLICY ODB_SPLUNK_SESSION_AUD';
+        l_plain_done := TRUE;
+      END IF;
+    ELSIF l_enabled(i).enabled_option = 'BY GRANTED ROLE'
+          OR l_enabled(i).entity_type = 'ROLE' THEN
       l_sql := 'NOAUDIT POLICY ODB_SPLUNK_SESSION_AUD BY USERS WITH GRANTED ROLES '
-            || sys.dbms_assert.enquote_name(r.entity_name);
+            || sys.dbms_assert.enquote_name(l_enabled(i).entity_name);
     ELSE
       l_sql := 'NOAUDIT POLICY ODB_SPLUNK_SESSION_AUD BY '
-            || sys.dbms_assert.enquote_name(r.entity_name);
+            || sys.dbms_assert.enquote_name(l_enabled(i).entity_name);
     END IF;
-    sys.dbms_output.put_line('         ' || l_sql);
-    EXECUTE IMMEDIATE l_sql;
-    l_count := l_count + 1;
+    IF l_sql IS NOT NULL THEN
+      sys.dbms_output.put_line('         ' || l_sql);
+      EXECUTE IMMEDIATE l_sql;
+      l_count := l_count + 1;
+    END IF;
   END LOOP;
   IF l_count = 0 THEN
     sys.dbms_output.put_line('         policy not enabled for any entity');
