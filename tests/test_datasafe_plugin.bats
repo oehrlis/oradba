@@ -855,7 +855,7 @@ CMCTL_MOCK
     echo "$output" | grep -q "ORACLE_HOME=${ds_base}/oracle_cman_home"
     
     # PATH and LD_LIBRARY_PATH should not be present if dirs don't exist
-    ! echo "$output" | grep -q "^PATH="
+    ! echo "$output" | grep -q "^PATH=" || false
     ! echo "$output" | grep -q "^LD_LIBRARY_PATH="
 }
 

@@ -570,7 +570,7 @@ load_lib() {
         grep -q '{{DATA_DIR}}/system01.dbf' "${PROJECT_ROOT}/src/templates/dbca/${v}/dbt/oradba_${v}.dbt"
         grep -q '{{FRA_DIR}}/control02.ctl' "${PROJECT_ROOT}/src/templates/dbca/${v}/dbt/oradba_${v}.dbt"
         grep -q '^dbOptions={{DB_OPTIONS}}' "${PROJECT_ROOT}/src/templates/dbca/${v}/dbt/dbca_${v}_dbt.rsp"
-        ! grep -q 'value="true"' "${PROJECT_ROOT}/src/templates/dbca/${v}/dbt/oradba_${v}.dbt"
+        ! grep -q 'value="true"' "${PROJECT_ROOT}/src/templates/dbca/${v}/dbt/oradba_${v}.dbt" || false
     done
 }
 

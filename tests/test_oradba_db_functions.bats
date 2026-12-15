@@ -229,7 +229,7 @@ setup() {
     # Should contain "STATUS" line with "running" value
     echo "$output" | grep -E "^STATUS[[:space:]]+:" | grep -q "running"
     # Should NOT contain "open" (which was the bug)
-    ! echo "$output" | grep -E "^STATUS[[:space:]]+:" | grep -q "open"
+    ! echo "$output" | grep -E "^STATUS[[:space:]]+:" | grep -q "open" || false
     
     unset -f oradba_get_product_status
 }

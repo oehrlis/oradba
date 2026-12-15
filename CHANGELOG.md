@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rest), so this is consistency, not a live defect there; 19c not tested. Verified on Oracle Free 23.26.4 with
   `EXCEPT`, role, user and `ALL USERS` enablements: no error, all test policies dropped.
 
+### Fixed
+
+- Tests: 10 negated assertions (`! grep ...`, `! [[ ... ]]`) in six bats files that were not the last command of
+  their test end in `|| false`. Under `set -e` a negated command never fails, so they could not catch anything;
+  all 391 tests of these files still pass.
+
 ## [1.3.1] - 2026-12-15
 
 ### Added

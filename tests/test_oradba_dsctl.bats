@@ -104,7 +104,7 @@ teardown() {
     # Should not show usage (invalid action would show usage)
     if [[ "$output" =~ "Usage:" ]]; then
         # Only fail if it's because of invalid action, not missing connectors
-        ! [[ "$output" =~ "invalid_action" ]]
+        ! [[ "$output" =~ "invalid_action" ]] || false
     fi
 }
 
@@ -112,7 +112,7 @@ teardown() {
     run "${ORADBA_BIN}/oradba_dsctl.sh" stop 2>&1
     # Should not show usage for invalid action
     if [[ "$output" =~ "Usage:" ]]; then
-        ! [[ "$output" =~ "invalid_action" ]]
+        ! [[ "$output" =~ "invalid_action" ]] || false
     fi
 }
 
@@ -120,7 +120,7 @@ teardown() {
     run "${ORADBA_BIN}/oradba_dsctl.sh" restart 2>&1
     # Should not show usage for invalid action
     if [[ "$output" =~ "Usage:" ]]; then
-        ! [[ "$output" =~ "invalid_action" ]]
+        ! [[ "$output" =~ "invalid_action" ]] || false
     fi
 }
 
@@ -128,7 +128,7 @@ teardown() {
     run "${ORADBA_BIN}/oradba_dsctl.sh" status 2>&1
     # Should not show usage for invalid action
     if [[ "$output" =~ "Usage:" ]]; then
-        ! [[ "$output" =~ "invalid_action" ]]
+        ! [[ "$output" =~ "invalid_action" ]] || false
     fi
 }
 

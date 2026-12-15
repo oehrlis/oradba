@@ -1799,7 +1799,7 @@ EOF
     [[ "${output}" == *"GitHub API rate limit exceeded (HTTP 403), resets at "* ]]
     [[ "${output}" == *"GITHUB_TOKEN"* ]]
     [[ "${output}" != *"No releases found"* ]]
-    ! grep -q "refs/heads" "${MOCK_CURL_LOG}"
+    ! grep -q "refs/heads" "${MOCK_CURL_LOG}" || false
     [[ ! -e "${output_file}" ]]
 }
 
