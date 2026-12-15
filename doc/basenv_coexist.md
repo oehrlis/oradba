@@ -33,13 +33,18 @@ Detection result is cached in `ORADBA_COEXIST_MODE`. If the variable is already 
 | --- | --- | --- |
 | `standalone` | Default; no BasEnv detected | Full control: loads all libraries, sets Oracle vars, manages PATH/SQLPATH |
 | `basenv` | Auto-detected | Minimal: loads libraries and `ORADBA_*` vars only; BasEnv owns Oracle vars |
-| `basenv-maximal` | Opt-in via `oradba_local.conf` | Minimal + safe, non-conflicting aliases via `safe_alias()` |
+| `basenv-maximal` | Opt-in via `--coexist-mode` or `oradba_local.conf` | Minimal + safe, non-conflicting aliases via `safe_alias()` |
 <!-- markdownlint-restore -->
 
-Set the mode explicitly in `${ETC_BASE}/oradba_local.conf` to override auto-detection:
+In `basenv` mode `oraenv.sh` stops after the PATH update at login, so no OraDBA alias (e.g. `version`)
+is defined. Use `basenv-maximal` to get them.
+
+Set the mode explicitly at install time with `--coexist-mode`, or later in
+`${ORADBA_BASE}/etc/oradba_local.conf` (not `${ETC_BASE}`, which belongs to BasEnv):
 
 ```bash
-export ORADBA_COEXIST_MODE="basenv-maximal"
+./oradba_install.sh --prefix /opt/oracle/local/oradba --coexist-mode basenv-maximal
+export ORADBA_COEXIST_MODE="basenv-maximal"   # or this line in oradba_local.conf
 ```
 
 ## Integration Steps
@@ -94,7 +99,8 @@ block to add - it cannot be copied directly into `${ETC_BASE}/`.
 
 ### Step 3 - Optional: enable maximal mode
 
-To add non-conflicting aliases, create or extend `${ETC_BASE}/oradba_local.conf`:
+To add non-conflicting aliases, pass `--coexist-mode basenv-maximal` to the installer in Step 1,
+or set it in `${ORADBA_BASE}/etc/oradba_local.conf`:
 
 ```bash
 export ORADBA_COEXIST_MODE="basenv-maximal"
@@ -106,6 +112,13 @@ Reload the environment (via BasEnv's `db` command or a new login shell) to activ
 
 When reinstalling or upgrading OraDBA, `${INSTALL_PREFIX}/etc/oradba_local.conf` is preserved.
 Customisations such as `ORADBA_COEXIST_MODE="basenv-maximal"` survive the update unchanged.
+
+To change the mode during an update, pass `--coexist-mode`. The installer replaces only the
+`ORADBA_COEXIST_MODE` line in the existing file and prints the old and the new value:
+
+```bash
+./oradba_install.sh --update --prefix "$ORADBA_BASE" --coexist-mode basenv-maximal
+```
 
 ## Protected Variables and Aliases
 

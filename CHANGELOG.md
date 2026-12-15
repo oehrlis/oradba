@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-15
+
+### Added
+
+- `oradba_install.sh --coexist-mode standalone|basenv|basenv-maximal` (#251): sets the coexistence mode instead of
+  the BasEnv detection, which never chose `basenv-maximal`. On first install the value goes into
+  `etc/oradba_local.conf`; with `--update` only the `ORADBA_COEXIST_MODE` line of the existing file is replaced
+  and the old and new value are printed. Without the option nothing changes. An unknown value stops the installer.
+  `.install_info` `coexist_mode` follows the value. 8 bats tests.
+
+### Fixed
+
+- `oradba_install.sh --update` lost `etc/oradba_local.conf` (#251). The update removes the old tree, and the file
+  was not on the preserve list, so it was regenerated from detection: `basenv-maximal`, `ORADBA_FORCE=1`, an own
+  `ORACLE_BASE` and every other local override fell back to the defaults - in `basenv` mode the OraDBA aliases
+  (`version`, ...) were gone after the update. The v1.0.0-rc.2 entry "preserve `etc/oradba_local.conf` on
+  re-install/update" held for a re-install only. The file is now preserved and put back before the check that
+  would regenerate it.
+- `oradba_install.sh`: a `~/.BE_HOME` that does not set `BE_HOME` aborted the install with "BE_HOME: unbound
+  variable" right after the BasEnv detection, before `oradba_local.conf` was written.
+- `doc/basenv_coexist.md`: `oradba_local.conf` lives in `${ORADBA_BASE}/etc`, not in BasEnv's `${ETC_BASE}`.
+
 ## [1.3.0] - 2026-12-14
 
 ### Added
