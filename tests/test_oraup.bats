@@ -266,7 +266,7 @@ setup() {
     echo "$datasafe_section" | grep -q "NAME.*PORT.*STATUS.*DATASAFE_BASE_HOME"
     
     # Verify version columns are NOT present (fix verification)
-    ! echo "$datasafe_section" | grep -q "CMAN VERSION"
+    ! echo "$datasafe_section" | grep -q "CMAN VERSION" || false
     ! echo "$datasafe_section" | grep -q "CONNECTOR VER"
 }
 
@@ -281,7 +281,7 @@ setup() {
     echo "$metadata_section" | grep -q 'port='
     
     # Should NOT extract version fields (fix verification)
-    ! echo "$metadata_section" | grep -q 'cman_version='
+    ! echo "$metadata_section" | grep -q 'cman_version=' || false
     ! echo "$metadata_section" | grep -q 'connector_version='
 }
 
