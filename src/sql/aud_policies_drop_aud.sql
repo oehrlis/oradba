@@ -48,31 +48,59 @@ SHOW con_name
 SELECT * FROM audit_unified_enabled_policies;
 
 -- Disable all policies which are not from AVDF identified by policy name 'ORA_AV$'
+-- ENABLED_OPTION decides the form (same logic as aud_splunk_at_detection_remove.sql):
+--   BY USER         -> NOAUDIT POLICY ... BY <user>
+--   BY GRANTED ROLE -> NOAUDIT POLICY ... BY USERS WITH GRANTED ROLES <role>
+--   EXCEPT USER     -> NOAUDIT POLICY ... (no clause; NOAUDIT has no EXCEPT form and
+--                      the view holds one row per excepted user, so run it once)
+--   ALL USERS       -> NOAUDIT POLICY ... (no clause, run once)
+-- The rows are collected first, because every NOAUDIT changes the view.
 DECLARE
+    TYPE t_enabled_rec IS RECORD (
+        policy_name    audit_unified_enabled_policies.policy_name%TYPE,
+        enabled_option audit_unified_enabled_policies.enabled_option%TYPE,
+        entity_name    audit_unified_enabled_policies.entity_name%TYPE,
+        entity_type    audit_unified_enabled_policies.entity_type%TYPE
+    );
+    TYPE t_enabled_tab IS TABLE OF t_enabled_rec;
+    TYPE t_done_tab    IS TABLE OF BOOLEAN INDEX BY VARCHAR2(128);
+    l_enabled   t_enabled_tab;
+    l_plain     t_done_tab;
     v_sql       VARCHAR2(4000);
 BEGIN
-    FOR r_audit_unified_enabled_policies IN (
-            SELECT policy_name,entity_name,entity_type 
-            FROM audit_unified_enabled_policies 
-            WHERE policy_name NOT LIKE 'ORA_AV$%' OR entity_name IN ('SYSDG','SYSBACKUP')) LOOP    
-        IF r_audit_unified_enabled_policies.entity_name='ALL USERS' THEN
+    SELECT policy_name, enabled_option, entity_name, entity_type
+    BULK COLLECT INTO l_enabled
+    FROM audit_unified_enabled_policies
+    WHERE policy_name NOT LIKE 'ORA_AV$%' OR entity_name IN ('SYSDG','SYSBACKUP')
+    ORDER BY policy_name;
+
+    FOR i IN 1 .. l_enabled.COUNT LOOP
+        v_sql := NULL;
+        IF l_enabled(i).enabled_option LIKE 'EXCEPT%'
+           OR l_enabled(i).entity_name = 'ALL USERS' THEN
+            IF NOT l_plain.EXISTS(l_enabled(i).policy_name) THEN
+                v_sql := 'NOAUDIT POLICY '
+                    || sys.dbms_assert.enquote_name(l_enabled(i).policy_name);
+                l_plain(l_enabled(i).policy_name) := TRUE;
+            END IF;
+        ELSIF l_enabled(i).enabled_option = 'BY GRANTED ROLE'
+              OR l_enabled(i).entity_type = 'ROLE' THEN
             v_sql := 'NOAUDIT POLICY '
-                || sys.dbms_assert.enquote_name(r_audit_unified_enabled_policies.policy_name);
-        ELSIF r_audit_unified_enabled_policies.entity_type='ROLE' THEN
-            v_sql := 'NOAUDIT POLICY '
-                || sys.dbms_assert.enquote_name(r_audit_unified_enabled_policies.policy_name)
+                || sys.dbms_assert.enquote_name(l_enabled(i).policy_name)
                 || ' BY USERS WITH GRANTED ROLES '
-                || sys.dbms_assert.enquote_name(r_audit_unified_enabled_policies.entity_name);
+                || sys.dbms_assert.enquote_name(l_enabled(i).entity_name);
         ELSE
             v_sql := 'NOAUDIT POLICY '
-                || sys.dbms_assert.enquote_name(r_audit_unified_enabled_policies.policy_name)
+                || sys.dbms_assert.enquote_name(l_enabled(i).policy_name)
                 || ' BY '
-                || sys.dbms_assert.enquote_name(r_audit_unified_enabled_policies.entity_name);
+                || sys.dbms_assert.enquote_name(l_enabled(i).entity_name);
         END IF;
-        -- display NOAUDIT statement
-        dbms_output.put_line('INFO : execute '||v_sql);
-        --- execute NOAUDIT statement
-        EXECUTE IMMEDIATE v_sql;
+        IF v_sql IS NOT NULL THEN
+            -- display NOAUDIT statement
+            dbms_output.put_line('INFO : execute '||v_sql);
+            --- execute NOAUDIT statement
+            EXECUTE IMMEDIATE v_sql;
+        END IF;
     END LOOP;
 END;
 /
