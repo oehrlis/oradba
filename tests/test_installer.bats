@@ -927,3 +927,111 @@ _extract_determine_default_prefix() {
     [ "$status" -eq 0 ]
     [[ "$output" == "/opt/oracle/local/oradba" ]]
 }
+
+# ------------------------------------------------------------------------------
+# --coexist-mode (#251)
+# The installer used to decide the mode on its own (standalone or basenv) and
+# never set basenv-maximal; BasEnv hosts needed a manual edit after install.
+# HOME points to an empty directory and BE_HOME is unset, so detection always
+# says standalone - every basenv* value below comes from the option.
+# ------------------------------------------------------------------------------
+
+# Run the embedded installer hermetically (no BasEnv markers, no Oracle env)
+_run_embedded_installer() {
+    env -u BE_HOME -u ORACLE_BASE -u ORACLE_HOME HOME="${TEST_TEMP_DIR}/home" \
+        "${PROJECT_ROOT}/dist/oradba_install.sh" --silent --no-update-profile "$@"
+}
+
+@test "coexist-mode: invalid value is rejected before anything is installed" {
+    mkdir -p "${TEST_TEMP_DIR}/home"
+    run env HOME="${TEST_TEMP_DIR}/home" "$STANDALONE_INSTALLER" --coexist-mode maximal --prefix "$TEST_INSTALL_DIR"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Invalid --coexist-mode 'maximal'"* ]]
+    [ ! -e "$TEST_INSTALL_DIR" ]
+}
+
+@test "coexist-mode: missing value is rejected" {
+    run "$STANDALONE_INSTALLER" --coexist-mode
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Invalid --coexist-mode ''"* ]]
+}
+
+@test "coexist-mode: help lists the option and its values" {
+    run "$STANDALONE_INSTALLER" --help
+    [[ "$output" == *"--coexist-mode MODE"* ]]
+    [[ "$output" == *"basenv-maximal"* ]]
+}
+
+@test "coexist-mode: first install writes the given mode instead of the detected one" {
+    [ -f "${PROJECT_ROOT}/dist/oradba_install.sh" ] || skip "dist/oradba_install.sh not built (make build)"
+    mkdir -p "${TEST_TEMP_DIR}/home"
+
+    run _run_embedded_installer --prefix "$TEST_INSTALL_DIR" --coexist-mode basenv-maximal
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Coexistence mode from --coexist-mode: basenv-maximal (detected: standalone)"* ]]
+    grep -qx 'export ORADBA_COEXIST_MODE="basenv-maximal"' "$TEST_INSTALL_DIR/etc/oradba_local.conf"
+    grep -qx 'coexist_mode=basenv-maximal' "$TEST_INSTALL_DIR/.install_info"
+}
+
+@test "coexist-mode: update rewrites only the mode line and reports old and new value" {
+    [ -f "${PROJECT_ROOT}/dist/oradba_install.sh" ] || skip "dist/oradba_install.sh not built (make build)"
+    mkdir -p "${TEST_TEMP_DIR}/home"
+    _run_embedded_installer --prefix "$TEST_INSTALL_DIR" > /dev/null 2>&1
+    local conf="$TEST_INSTALL_DIR/etc/oradba_local.conf"
+    grep -qx 'export ORADBA_COEXIST_MODE="standalone"' "$conf"
+    echo 'export ORADBA_MY_SETTING="keep-me"' >> "$conf"
+    cp "$conf" "${TEST_TEMP_DIR}/before.conf"
+
+    run _run_embedded_installer --update --force --prefix "$TEST_INSTALL_DIR" --coexist-mode basenv-maximal
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Coexistence mode in oradba_local.conf: standalone -> basenv-maximal"* ]]
+    grep -qx 'export ORADBA_COEXIST_MODE="basenv-maximal"' "$conf"
+    grep -qx 'coexist_mode=basenv-maximal' "$TEST_INSTALL_DIR/.install_info"
+
+    # Exactly one line differs: the mode line
+    run diff "${TEST_TEMP_DIR}/before.conf" "$conf"
+    [ "$status" -eq 1 ]
+    [ "$(grep -c '^[<>]' <<< "$output")" -eq 2 ]
+    [[ "$output" == *'< export ORADBA_COEXIST_MODE="standalone"'* ]]
+    [[ "$output" == *'> export ORADBA_COEXIST_MODE="basenv-maximal"'* ]]
+}
+
+@test "coexist-mode: update without the option leaves oradba_local.conf untouched" {
+    [ -f "${PROJECT_ROOT}/dist/oradba_install.sh" ] || skip "dist/oradba_install.sh not built (make build)"
+    mkdir -p "${TEST_TEMP_DIR}/home"
+    _run_embedded_installer --prefix "$TEST_INSTALL_DIR" --coexist-mode basenv-maximal > /dev/null 2>&1
+    cp "$TEST_INSTALL_DIR/etc/oradba_local.conf" "${TEST_TEMP_DIR}/before.conf"
+
+    run _run_embedded_installer --update --force --prefix "$TEST_INSTALL_DIR"
+    [ "$status" -eq 0 ]
+    cmp "${TEST_TEMP_DIR}/before.conf" "$TEST_INSTALL_DIR/etc/oradba_local.conf"
+    grep -qx 'coexist_mode=basenv-maximal' "$TEST_INSTALL_DIR/.install_info"
+}
+
+@test "coexist-mode: set_local_coexist_mode appends the line when none is active" {
+    local conf="${TEST_TEMP_DIR}/oradba_local.conf"
+    printf '%s\n' '# export ORADBA_COEXIST_MODE="basenv-maximal"' 'export ORACLE_BASE="/u01"' > "$conf"
+    log_info() { echo "$*"; }
+    log_error() { echo "$*" >&2; }
+    eval "$(installer_function_body set_local_coexist_mode)"
+
+    run set_local_coexist_mode "$conf" basenv
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"(not set) -> basenv"* ]]
+    # comment untouched, existing line kept, new line appended
+    grep -qx '# export ORADBA_COEXIST_MODE="basenv-maximal"' "$conf"
+    grep -qx 'export ORACLE_BASE="/u01"' "$conf"
+    [ "$(tail -n 1 "$conf")" = 'export ORADBA_COEXIST_MODE="basenv"' ]
+}
+
+@test "coexist-mode: BasEnv host with a .BE_HOME that sets nothing installs and takes the option" {
+    [ -f "${PROJECT_ROOT}/dist/oradba_install.sh" ] || skip "dist/oradba_install.sh not built (make build)"
+    mkdir -p "${TEST_TEMP_DIR}/home"
+    : > "${TEST_TEMP_DIR}/home/.BE_HOME" # detected as BasEnv, BE_HOME stays unset
+
+    run _run_embedded_installer --prefix "$TEST_INSTALL_DIR" --coexist-mode basenv-maximal
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"unbound variable"* ]]
+    [[ "$output" == *"(detected: basenv)"* ]]
+    grep -qx 'export ORADBA_COEXIST_MODE="basenv-maximal"' "$TEST_INSTALL_DIR/etc/oradba_local.conf"
+}

@@ -330,7 +330,9 @@ backup_modified_files() {
 # Returns.: 0 always
 # Output..: Logs preserved files
 # Notes...: Protects runtime-managed and user config files from payload overwrite:
-#           .install_info, etc/oradba.conf, etc/oradba_homes.conf,
+#           .install_info, etc/oradba.conf, etc/oradba_local.conf (coexistence
+#           mode and local overrides - lost on every --update before #251),
+#           etc/oradba_homes.conf,
 #           etc/oratab, etc/sid.dummy.conf, templates/etc/oratab.example
 #           sensitive runtime files in etc/ and `extensions/*/etc/`
 #           (`*.b64`, `*.pem`, `*.key`, `*.crt`, `*_customer.conf`)
@@ -352,6 +354,7 @@ preserve_runtime_files() {
     local runtime_files=(
         ".install_info"
         "etc/oradba.conf"
+        "etc/oradba_local.conf"
         "etc/oradba_homes.conf"
         "etc/oratab"
         "etc/sid.dummy.conf"
@@ -444,6 +447,58 @@ restore_runtime_files() {
 }
 
 # ------------------------------------------------------------------------------
+# Function: set_local_coexist_mode
+# Purpose.: Set ORADBA_COEXIST_MODE in an existing oradba_local.conf
+# Args....: $1 - Path to oradba_local.conf
+#           $2 - New mode (standalone, basenv, basenv-maximal)
+# Returns.: 0 on success, 1 if the file cannot be read or written
+# Output..: Old and new value via log_info
+# Notes...: Only called for an explicit --coexist-mode (#251) - without it the
+#           file is never touched on update. Replaces the active (uncommented)
+#           `export ORADBA_COEXIST_MODE=` line; comments and every other line
+#           stay as they are. Without an active line, one is appended.
+#           Writes in place (cat >) so owner and permissions of the file stay.
+# ------------------------------------------------------------------------------
+set_local_coexist_mode() {
+    local conf_file="$1"
+    local new_mode="$2"
+    local new_line="export ORADBA_COEXIST_MODE=\"${new_mode}\""
+    local content="" line old_value="" found=false
+
+    if [[ ! -r "$conf_file" ]]; then
+        log_error "Cannot read ${conf_file} - coexistence mode not changed"
+        return 1
+    fi
+
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        if [[ "$found" == "false" ]] && [[ "$line" =~ ^[[:space:]]*export[[:space:]]+ORADBA_COEXIST_MODE= ]]; then
+            old_value="${line#*=}"
+            old_value="${old_value//\"/}"
+            line="$new_line"
+            found=true
+        fi
+        content+="${line}"$'\n'
+    done < "$conf_file"
+
+    if [[ "$found" == "false" ]]; then
+        old_value="(not set)"
+        content+="${new_line}"$'\n'
+    fi
+
+    if ! printf '%s' "$content" > "$conf_file"; then
+        log_error "Cannot write ${conf_file} - coexistence mode not changed"
+        return 1
+    fi
+
+    if [[ "$old_value" == "$new_mode" ]]; then
+        log_info "Coexistence mode unchanged in oradba_local.conf: ${new_mode}"
+    else
+        log_info "Coexistence mode in oradba_local.conf: ${old_value} -> ${new_mode}"
+    fi
+    return 0
+}
+
+# ------------------------------------------------------------------------------
 # Function: usage
 # Purpose.: Display installer usage information and examples
 # Args....: None
@@ -489,6 +544,11 @@ Other Options:
                             and hand the installed tree to USER. Needed whenever
                             the installer runs under sudo/become: ${HOME} is
                             then /root and the Oracle user's profile is missed.
+  --coexist-mode MODE       Set the coexistence mode: standalone, basenv or
+                            basenv-maximal. Overrides BasEnv detection on first
+                            install; with --update it rewrites the value in the
+                            existing etc/oradba_local.conf. Omitted: detection on
+                            first install, existing value kept on update.
   --auto-discover-oratab    Auto-discover database homes from oratab on login
   --auto-discover-products  Auto-discover all Oracle products on login (db, datasafe, java, etc.)
   --debug                   Enable debug logging (shows detailed operation steps)
@@ -538,6 +598,9 @@ Examples:
   # Installed as root (Ansible become), used by the oracle user:
   $0 --prefix /u01/app/oracle/product/oradba --profile-user oracle --update-profile
   
+  # BasEnv host: keep BasEnv in charge, but load the oradba aliases
+  $0 --base /opt/oracle --coexist-mode basenv-maximal
+
   # Install with full product discovery enabled
   $0 --user-level --update-profile --auto-discover-products
 
@@ -1224,6 +1287,7 @@ PROFILE_USER=""                # --profile-user: whose profile and prefix to own
 ENABLE_ORATAB_DISCOVERY=false  # Flag for --auto-discover-oratab (database homes only)
 ENABLE_PRODUCT_DISCOVERY=false # Flag for --auto-discover-products (all Oracle products)
 SILENT_MODE=false
+COEXIST_MODE_PARAM="" # --coexist-mode: overrides detection, rewrites oradba_local.conf (#251)
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -1288,6 +1352,17 @@ while [[ $# -gt 0 ]]; do
         --auto-discover-products)
             ENABLE_PRODUCT_DISCOVERY=true
             shift
+            ;;
+        --coexist-mode)
+            COEXIST_MODE_PARAM="${2:-}"
+            case "${COEXIST_MODE_PARAM}" in
+                standalone | basenv | basenv-maximal) ;;
+                *)
+                    log_error "Invalid --coexist-mode '${COEXIST_MODE_PARAM}' - use standalone, basenv or basenv-maximal"
+                    exit 1
+                    ;;
+            esac
+            shift 2
             ;;
         --silent)
             SILENT_MODE=true
@@ -2453,10 +2528,19 @@ if [[ -f "${HOME}/.BE_HOME" ]] || [[ -f "${HOME}/.TVDPERL_HOME" ]] || [[ -n "${B
         log_info "  BE_HOME: ${BE_HOME}"
     elif [[ -f "${HOME}/.BE_HOME" ]]; then
         # shellcheck disable=SC1090
-        source "${HOME}/.BE_HOME" 2> /dev/null && log_info "  BE_HOME: ${BE_HOME}"
+        # ${BE_HOME:-}: a .BE_HOME that does not set BE_HOME aborted the install under set -u
+        source "${HOME}/.BE_HOME" 2> /dev/null && log_info "  BE_HOME: ${BE_HOME:-(not set in ${HOME}/.BE_HOME)}"
     fi
 else
     log_info "No TVD BasEnv / DB*Star detected - standalone mode"
+fi
+
+# --coexist-mode wins over detection (#251)
+if [[ -n "${COEXIST_MODE_PARAM}" ]]; then
+    if [[ "${COEXIST_MODE_PARAM}" != "${COEXIST_MODE}" ]]; then
+        log_info "Coexistence mode from --coexist-mode: ${COEXIST_MODE_PARAM} (detected: ${COEXIST_MODE})"
+    fi
+    COEXIST_MODE="${COEXIST_MODE_PARAM}"
 fi
 
 # Create or update oradba_local.conf with coexistence mode
@@ -2477,6 +2561,17 @@ elif [[ "$INSTALL_PREFIX" == */local/oradba ]]; then
     derived_base="${INSTALL_PREFIX%/local/oradba}"
     ORACLE_BASE_LINE="export ORACLE_BASE=\"${derived_base}\""
     log_info "Derived ORACLE_BASE from installation path: ${derived_base}"
+fi
+
+# --update removed the old tree; put the preserved oradba_local.conf back now,
+# before the check below, so it is kept instead of regenerated from detection.
+# Moved (not copied) out of CONFIG_DIR: the later restore_runtime_files must not
+# overwrite a --coexist-mode change made below (#251).
+if [[ "$UPDATE_MODE" == "true" ]] && [[ -n "$CONFIG_DIR" ]] \
+    && [[ -f "$CONFIG_DIR/etc/oradba_local.conf" ]]; then
+    mkdir -p "$INSTALL_PREFIX/etc"
+    mv "$CONFIG_DIR/etc/oradba_local.conf" "$INSTALL_PREFIX/etc/oradba_local.conf"
+    log_info "Restored runtime file: etc/oradba_local.conf"
 fi
 
 # Create oradba_local.conf only on first install; preserve user customisations on update
@@ -2520,6 +2615,9 @@ ORADBA_BASENV_DETECTED="${BASENV_DETECTED}"
 LOCALCONF
 else
     log_info "Preserving existing oradba_local.conf (user customisations kept)"
+    if [[ -n "${COEXIST_MODE_PARAM}" ]]; then
+        set_local_coexist_mode "$INSTALL_PREFIX/etc/oradba_local.conf" "${COEXIST_MODE_PARAM}" || exit 1
+    fi
 fi
 
 # Create installation metadata
@@ -2584,6 +2682,9 @@ if [[ "$UPDATE_MODE" == "true" ]] && [[ -n "$CONFIG_DIR" ]]; then
     sed -i.bak "s|^install_date=.*|install_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)|" "$INSTALL_PREFIX/.install_info"
     sed -i.bak "s|^install_version=.*|install_version=${INSTALLER_VERSION}|" "$INSTALL_PREFIX/.install_info"
     sed -i.bak "s|^install_method=.*|install_method=update|" "$INSTALL_PREFIX/.install_info"
+    if [[ -n "${COEXIST_MODE_PARAM}" ]]; then
+        sed -i.bak "s|^coexist_mode=.*|coexist_mode=${COEXIST_MODE_PARAM}|" "$INSTALL_PREFIX/.install_info"
+    fi
     rm -f "$INSTALL_PREFIX/.install_info.bak"
 
     # Remove backup if update successful
