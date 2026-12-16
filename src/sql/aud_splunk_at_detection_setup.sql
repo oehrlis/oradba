@@ -49,7 +49,7 @@
 --
 -- Cleanup...: aud_splunk_at_detection_remove.sql (NOAUDIT POLICY + DROP AUDIT POLICY
 --             ODB_SPLUNK_SESSION_AUD, trigger, procedure, job)
--- Reference.: knowledge base note: unified-audit/splunk-archive-timestamp.md (Variant K-AT)
+-- Reference.: CHANGELOG.md 1.1.3 (Fixed: Splunk archive timestamp sync computes in UTC), Variant K-AT
 -- License...: Apache License Version 2.0, January 2004 as shown
 --             at http://www.apache.org/licenses/
 -- -----------------------------------------------------------------------------
@@ -136,7 +136,7 @@ BEGIN
   -- Step 1: Create Audit Policy for Splunk user
   --         Audits SELECT on UNIFIED_AUDIT_TRAIL by the Splunk user.
   --         IMPORTANT: Verify the audit record format in your environment.
-  --         See splunk-archive-timestamp.md (knowledge base), section "Verification".
+  --         See CHANGELOG.md 1.1.3 for the lab-verified time zone behaviour.
   -- ------------------------------------------------------------------
   sys.dbms_output.put('Step 1: Create audit policy ODB_SPLUNK_SESSION_AUD... ');
   <<create_audit_policy>>
@@ -162,7 +162,7 @@ BEGIN
     'COMMENT ON AUDIT POLICY ODB_SPLUNK_SESSION_AUD IS ' ||
     q'['Audits Splunk JDBC SELECT on UNIFIED_AUDIT_TRAIL for K-AT archive timestamp detection. ]' ||
     q'[Job SPLUNK_AT_SYNC reads MAX(event_timestamp) for SPLUNK_READER to derive archive_ts. ]' ||
-    q'[See splunk-archive-timestamp.md (knowledge base) for design rationale.']';
+    q'[Design and time zone handling: see CHANGELOG.md 1.1.3.']';
 
   -- Activate policy for the Splunk user
   sys.dbms_output.put('         Enabling ODB_SPLUNK_SESSION_AUD for ' || l_splunk_user || '... ');
@@ -308,7 +308,7 @@ END sync_archive_ts_from_audit;]';
         'K-AT: Syncs DBMS_AUDIT_MGMT LAST_ARCHIVE_TIMESTAMP from Unified Audit Trail. ' ||
         'Detects Splunk reads via audit records (V-AT). ' ||
         'Falls back to rolling window when Splunk inactive (V-RW). ' ||
-        'See splunk-archive-timestamp.md (knowledge base).'
+        'See CHANGELOG.md 1.1.3 (UTC handling).'
     );
     sys.dbms_output.put_line('created (FREQ=HOURLY;BYMINUTE=30)');
   EXCEPTION

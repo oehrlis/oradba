@@ -11,9 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `aud_splunk_checkpoint_setup.sql`, `aud_splunk_at_detection_setup.sql`, `aud_splunk_at_detection_remove.sql`:
   header, object comments and job comment pointed to `doc/notes/splunk-archive-timestamp.md` (and a non-existent
-  `splunkt-chat.md`), which this repository never carried. They now name the design note in the knowledge base
-  (`unified-audit/splunk-archive-timestamp.md`). Comment text only; existing installations keep the old
-  comments until the script is re-run.
+  `splunkt-chat.md`), which this repository never carried. They now refer to the 1.1.3 entry (Fixed: Splunk
+  archive timestamp sync computes in UTC). Comment text only; existing installations keep the old comments
+  until the script is re-run.
 - `src/sql/aud_policies_drop_aud.sql`: the disable step reads `ENABLED_OPTION` like
   `aud_splunk_at_detection_remove.sql` (`b1ffd34`). A policy enabled with `EXCEPT` or for `ALL USERS` gets one
   plain `NOAUDIT POLICY <name>` instead of one `NOAUDIT ... BY <user>` per excepted user; the rows are collected

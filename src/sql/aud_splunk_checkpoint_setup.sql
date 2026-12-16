@@ -43,7 +43,7 @@
 -- Connect...: sqlplus / as sysdba
 --             ALTER SESSION SET CONTAINER = AUDITPDB1;
 --
--- Reference.: knowledge base note: unified-audit/splunk-archive-timestamp.md (Variant K-WD)
+-- Reference.: CHANGELOG.md 1.1.3 (Fixed: Splunk archive timestamp sync computes in UTC), Variant K-WD
 -- See also..: sql/aud_splunk_at_detection_setup.sql (K-AT, for read-only Splunk)
 -- License...: Apache License Version 2.0, January 2004 as shown
 --             at http://www.apache.org/licenses/
@@ -145,7 +145,7 @@ BEGIN
     q'['Tracks last EVENT_TIMESTAMP read by each Splunk collector instance. ]' ||
     q'[Updated by Splunk DB Connect after each successful collection. ]' ||
     q'[Read by SYNC_ARCHIVE_TIMESTAMP job to manage DBMS_AUDIT_MGMT archive timestamp. ]' ||
-    q'[See splunk-archive-timestamp.md (knowledge base) for design rationale.']';
+    q'[Design and time zone handling: see CHANGELOG.md 1.1.3.']';
 
   EXECUTE IMMEDIATE
     'COMMENT ON COLUMN ' || l_schema || '.splunk_checkpoint.collector_id IS ' ||
@@ -252,7 +252,7 @@ END sync_archive_timestamp;]';
         'Syncs DBMS_AUDIT_MGMT LAST_ARCHIVE_TIMESTAMP from Splunk checkpoint table. ' ||
         'Uses precise checkpoint when fresh, falls back to rolling window when stale. ' ||
         'Part of Splunk JDBC audit retention management. ' ||
-        'See splunk-archive-timestamp.md (knowledge base)'
+        'See CHANGELOG.md 1.1.3 (UTC handling).'
     );
     sys.dbms_output.put_line('created');
   EXCEPTION
