@@ -31,7 +31,7 @@
 --             ALTER SESSION SET CONTAINER = AUDITPDB1;
 --
 -- Reference.: src/sql/aud_splunk_at_detection_setup.sql (counterpart)
---             doc/notes/splunk-archive-timestamp.md
+--             knowledge base note: unified-audit/splunk-archive-timestamp.md
 -- License...: Apache License Version 2.0, January 2004 as shown
 --             at http://www.apache.org/licenses/
 -- -----------------------------------------------------------------------------

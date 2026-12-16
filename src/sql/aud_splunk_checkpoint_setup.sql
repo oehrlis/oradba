@@ -38,12 +38,12 @@
 -- Notes.....: Run as SYSDBA or user with AUDIT_ADMIN role in target PDB.
 --             Splunk must be configured to write max(EVENT_TIMESTAMP) to
 --             SPLUNK_CHECKPOINT after each successful collection cycle.
---             See doc/notes/splunk-archive-timestamp.md for full design (K-WD).
+--             See Reference below for the full design note (K-WD).
 --
 -- Connect...: sqlplus / as sysdba
 --             ALTER SESSION SET CONTAINER = AUDITPDB1;
 --
--- Reference.: doc/notes/splunk-archive-timestamp.md (Variant K-WD)
+-- Reference.: knowledge base note: unified-audit/splunk-archive-timestamp.md (Variant K-WD)
 -- See also..: sql/aud_splunk_at_detection_setup.sql (K-AT, for read-only Splunk)
 -- License...: Apache License Version 2.0, January 2004 as shown
 --             at http://www.apache.org/licenses/
@@ -145,7 +145,7 @@ BEGIN
     q'['Tracks last EVENT_TIMESTAMP read by each Splunk collector instance. ]' ||
     q'[Updated by Splunk DB Connect after each successful collection. ]' ||
     q'[Read by SYNC_ARCHIVE_TIMESTAMP job to manage DBMS_AUDIT_MGMT archive timestamp. ]' ||
-    q'[See doc/notes/splunk-archive-timestamp.md for design rationale.']';
+    q'[See splunk-archive-timestamp.md (knowledge base) for design rationale.']';
 
   EXECUTE IMMEDIATE
     'COMMENT ON COLUMN ' || l_schema || '.splunk_checkpoint.collector_id IS ' ||
@@ -252,7 +252,7 @@ END sync_archive_timestamp;]';
         'Syncs DBMS_AUDIT_MGMT LAST_ARCHIVE_TIMESTAMP from Splunk checkpoint table. ' ||
         'Uses precise checkpoint when fresh, falls back to rolling window when stale. ' ||
         'Part of Splunk JDBC audit retention management. ' ||
-        'See doc/notes/splunk-archive-timestamp.md'
+        'See splunk-archive-timestamp.md (knowledge base)'
     );
     sys.dbms_output.put_line('created');
   EXCEPTION

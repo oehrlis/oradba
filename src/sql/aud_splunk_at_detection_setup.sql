@@ -38,7 +38,7 @@
 --
 --             IMPORTANT: Verify audit record format in your environment before
 --             production deployment. Run Step 0 verification queries after setup.
---             See doc/notes/splunk-archive-timestamp.md for full design.
+--             See Reference below for the full design note.
 --
 -- Notes.....: Run as SYSDBA or user with AUDIT_ADMIN role in target PDB.
 --             Splunk does NOT need to write anything - pure read-only JDBC.
@@ -49,8 +49,7 @@
 --
 -- Cleanup...: aud_splunk_at_detection_remove.sql (NOAUDIT POLICY + DROP AUDIT POLICY
 --             ODB_SPLUNK_SESSION_AUD, trigger, procedure, job)
--- Reference.: doc/notes/splunk-archive-timestamp.md (Variant K-AT)
---             doc/notes/splunkt-chat.md (V-AT design discussion)
+-- Reference.: knowledge base note: unified-audit/splunk-archive-timestamp.md (Variant K-AT)
 -- License...: Apache License Version 2.0, January 2004 as shown
 --             at http://www.apache.org/licenses/
 -- -----------------------------------------------------------------------------
@@ -137,7 +136,7 @@ BEGIN
   -- Step 1: Create Audit Policy for Splunk user
   --         Audits SELECT on UNIFIED_AUDIT_TRAIL by the Splunk user.
   --         IMPORTANT: Verify the audit record format in your environment.
-  --         See doc/notes/splunk-archive-timestamp.md - "Prüfhinweise".
+  --         See splunk-archive-timestamp.md (knowledge base), section "Verification".
   -- ------------------------------------------------------------------
   sys.dbms_output.put('Step 1: Create audit policy ODB_SPLUNK_SESSION_AUD... ');
   <<create_audit_policy>>
@@ -163,7 +162,7 @@ BEGIN
     'COMMENT ON AUDIT POLICY ODB_SPLUNK_SESSION_AUD IS ' ||
     q'['Audits Splunk JDBC SELECT on UNIFIED_AUDIT_TRAIL for K-AT archive timestamp detection. ]' ||
     q'[Job SPLUNK_AT_SYNC reads MAX(event_timestamp) for SPLUNK_READER to derive archive_ts. ]' ||
-    q'[See doc/notes/splunk-archive-timestamp.md for design rationale.']';
+    q'[See splunk-archive-timestamp.md (knowledge base) for design rationale.']';
 
   -- Activate policy for the Splunk user
   sys.dbms_output.put('         Enabling ODB_SPLUNK_SESSION_AUD for ' || l_splunk_user || '... ');
@@ -309,7 +308,7 @@ END sync_archive_ts_from_audit;]';
         'K-AT: Syncs DBMS_AUDIT_MGMT LAST_ARCHIVE_TIMESTAMP from Unified Audit Trail. ' ||
         'Detects Splunk reads via audit records (V-AT). ' ||
         'Falls back to rolling window when Splunk inactive (V-RW). ' ||
-        'See doc/notes/splunk-archive-timestamp.md.'
+        'See splunk-archive-timestamp.md (knowledge base).'
     );
     sys.dbms_output.put_line('created (FREQ=HOURLY;BYMINUTE=30)');
   EXCEPTION
