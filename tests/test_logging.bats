@@ -190,3 +190,25 @@ setup() {
     [[ "$output" =~ \[ERROR\] ]]
     [[ "$output" =~ "ORACLE_HOME not set" ]]
 }
+
+# ------------------------------------------------------------------------------
+# Test: oradba_core.conf does not export DEBUG (#254)
+# ------------------------------------------------------------------------------
+
+@test "sourcing oradba_core.conf leaves DEBUG unset (#254)" {
+    run env -u DEBUG bash -c "source ${ORADBA_SRC_BASE}/etc/oradba_core.conf >/dev/null 2>&1; env | grep -c '^DEBUG=' || true"
+    [ "$status" -eq 0 ]
+    [ "$output" = "0" ]
+}
+
+@test "oradba_core.conf keeps an explicit DEBUG=1 and logging honours it (#254)" {
+    run env DEBUG=1 bash -c "source ${ORADBA_SRC_BASE}/etc/oradba_core.conf >/dev/null 2>&1; source ${ORADBA_SRC_BASE}/lib/oradba_common.sh; echo \"DEBUG=\${DEBUG:-unset}\"; oradba_log DEBUG 'explicit debug' 2>&1"
+    [ "$status" -eq 0 ]
+    [[ "$output" =~ "DEBUG=1" ]]
+    [[ "$output" =~ "explicit debug" ]]
+}
+
+@test "oradba_core.conf has no DEBUG assignment (#254)" {
+    run grep -nE '^[[:space:]]*(export[[:space:]]+)?DEBUG=' "${ORADBA_SRC_BASE}/etc/oradba_core.conf"
+    [ "$status" -eq 1 ]
+}

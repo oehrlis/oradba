@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `src/etc/oradba_core.conf` no longer exports `DEBUG=0` (#254). Other tools treat the mere presence of `DEBUG` as
+  "on": the SQLcl `sql` launcher printed `DEBUG: line ...` lines and the full `PATH` in every OraDBA shell. `DEBUG`
+  stays unset unless the user sets it; `ORADBA_LOG_LEVEL=DEBUG` remains OraDBA's own switch and an explicit
+  `DEBUG=1` still enables debug logging (`lib/oradba_common.sh` reads `${DEBUG:-0}`). Other readers of `DEBUG`
+  (`oradba_log`, plugin debug) use a default and need no change; `get_seps_pwd.sh` and `sync_from_peers.sh` set
+  their own local `DEBUG=false`. 3 bats tests.
 - Tests: 10 negated assertions (`! grep ...`, `! [[ ... ]]`) in six bats files that were not the last command of
   their test end in `|| false`. Under `set -e` a negated command never fails, so they could not catch anything;
   all 391 tests of these files still pass.
