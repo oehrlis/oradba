@@ -13,7 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `etc/groups/os-fixed-gid.env`) and oradba-ansible 0.2.1 (`roles/oradba/defaults`): group names, GIDs, home
   naming and `/u00`-`/u01`-`/u02` layout agree. `oradba-ansible` is no longer marked "planned" and links to the
   repository; the reference to a private image repository is replaced by a neutral wording.
-
 - `aud_splunk_checkpoint_setup.sql`, `aud_splunk_at_detection_setup.sql`, `aud_splunk_at_detection_remove.sql`:
   header, object comments and job comment pointed to `doc/notes/splunk-archive-timestamp.md` (and a non-existent
   `splunkt-chat.md`), which this repository never carried. They now refer to the 1.1.3 entry (Fixed: Splunk
