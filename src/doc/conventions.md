@@ -10,8 +10,8 @@ automation on top of it.
 
 Several repositories install and patch Oracle software: the patch and home engine
 [odb_autoupgrade](https://github.com/oehrlis/odb_autoupgrade), the Ansible collection `oradba.automation`
-(repository `oradba-ansible`, planned), lab environments and Docker image builds. This page defines the conventions
-they share. It is the only place where these values are decided:
+(repository [oradba-ansible](https://github.com/oehrlis/oradba-ansible)), lab environments and Docker image
+builds. This page defines the conventions they share. It is the only place where these values are decided:
 
 - Engine and collection implement them as **defaults that a site can override**. Site configuration always wins.
 - A change to a convention is made on this page first; the implementing repositories follow in their next release.
@@ -51,7 +51,7 @@ How OraDBA applies these defaults:
   `${ORACLE_ARCH}/fast_recovery_area` when these variables are set; otherwise below `ORACLE_BASE` as before.
   `DATA_DIR` and `FRA_DIR` override both.
 
-Known deviation: `oracle-database-docker-legacy` uses `ORACLE_DATA=/u00/oradata` (single root).
+Known deviation: an earlier private image build uses `ORACLE_DATA=/u00/oradata` (single root).
 
 ## OS Users and Groups
 
@@ -91,7 +91,7 @@ belong in the site configuration of the group creation. odb_autoupgrade ships th
 
 ### Legacy GIDs
 
-`oracle-database-docker-legacy` creates the default group names with GIDs 1010 (`oinstall`), 1020 (`dba`),
+An earlier private image build creates the default group names with GIDs 1010 (`oinstall`), 1020 (`dba`),
 1030 (`oper`), 1040 (`backupdba`), 1050 (`kmdba`), 1060 (`dgdba`) and 1070 (`racdba`). Images and volumes built
 with these GIDs keep them until they are rebuilt; changing GIDs on an existing host means re-owning every file of
 the old GID.
@@ -126,7 +126,7 @@ connectors) keep their current names.
 | --- | --- | --- |
 | `oradba` | Environment for `ORACLE_BASE` and registered homes | `ORACLE_BASE` in the OraDBA configuration, `oradba_homes.conf` |
 | `odb_autoupgrade` (0.6.0+) | Group defaults, home naming, inventory | `AU_ORACLE_BASE`, `AU_GROUP_*`, `AU_INVENTORY_LOCATION`, `AU_INVENTORY_GROUP`, `AU_TARGET_HOME` |
-| `oradba-ansible` (planned) | Group and user creation with GIDs, directory layout | Role variables (inventory or site variables) |
+| `oradba-ansible` (0.2.0+) | Group and user creation with GIDs, directory layout | Role variables (inventory or site variables) |
 | `oci-labs`, image builds | Consume the engine and the collection | Lab inventory and build arguments |
 <!-- markdownlint-restore -->
 
