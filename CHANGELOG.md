@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `doc/oradba_init_migration.md`: migration map for the archived oradba_init repository - every script,
+  response file and SQL file assigned to oradba, oradba-ansible, odb_autoupgrade, oradba-docker or "not needed",
+  with the reason. Three gaps with issue texts (OS preparation role, volume layout, database delete). No code
+  taken over.
+
 ### Changed
 
 - `src/doc/conventions.md`: checked against odb_autoupgrade 0.6.5 (`doc/oracle-home.md`,
