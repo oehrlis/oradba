@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with the reason. Three gaps with issue texts (OS preparation role, volume layout, database delete). No code
   taken over.
 
+- `oradba_backup_report.sh render` (phase 6 of 8): weekly backup grid from a merged file (or one fragment) as SVG or
+  one self-contained HTML page (no script, no external asset). Rows Server | Database | Job (inc0, inc1, arc, plus
+  an incr_unknown row when such jobs exist), axis per weekday with an hour grid; bars start at the scheduled
+  time and are as long as the median runtime of the COMPLETED jobs, arc is a diamond, incr_unknown is grey at
+  its real start. `--window week|weekend|day` (default `ORADBA_BR_RENDER_WINDOW`). Schedule records with a
+  day-of-month or month rule cannot be placed on a weekly grid: named in a WARN, not drawn, exit 3. Output to
+  stdout or `--out FILE` (an existing file needs `--yes`). `gaps` (phase 7) is still open. 10 new bats tests
+  with a fixture `tests/fixtures/backup_report/merged.json`.
+
 ### Changed
 
 - `src/doc/conventions.md`: checked against odb_autoupgrade 0.6.5 (`doc/oracle-home.md`,

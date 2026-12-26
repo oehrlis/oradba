@@ -28,6 +28,8 @@
 #                                     by the nearest crontab slot (phase 4)
 #              2026.12.14 oes 1.3.0 - merge (newest fragment per host/sid) and
 #                                     show (text summary) (phase 5)
+#              2026.12.26 oes 1.3.0 - render: weekly grid as SVG or HTML,
+#                                     window week|weekend|day (phase 6)
 # Reference..: https://github.com/oehrlis/oradba
 # License....: Apache License Version 2.0, January 2004 as shown
 #              at http://www.apache.org/licenses/
@@ -110,7 +112,7 @@ readonly RC_PARTIAL=3
 
 # Implementation phase per subcommand (spec section 17) - a subcommand that is
 # not built yet says so and fails, it never pretends to have run
-declare -A SUBCOMMAND_PHASE=([render]=6 [gaps]=7)
+declare -A SUBCOMMAND_PHASE=([gaps]=7)
 
 # ------------------------------------------------------------------------------
 # Function: usage
@@ -169,6 +171,29 @@ runtime.
     --out FILE        Output file (default: stdout)
     --window WIN      week (Mon-Sun), weekend (Fri 18:00 - Mon 00:00) or day
                       (default: \${ORADBA_BR_RENDER_WINDOW})
+
+Layout: left Server | Database | Job (inc0, inc1, arc; an extra incr_unknown row
+only when such jobs exist), top the weekdays with a gridline per hour (bold every
+6 h and at midnight, weekend tinted). Bars start at the scheduled time and are as
+long as the median runtime of the COMPLETED jobs of that class (inc0 red, inc1
+blue; a thin faded bar means no COMPLETED job in the collect window). arc is a
+green diamond. incr_unknown jobs (class not decided) are drawn grey at their real
+start. A bar crossing the window edge is clipped; one crossing Sunday night
+continues on Monday. The window "day" draws the schedule of all weekdays on one
+24 h axis. The input is a merged file; a single fragment works too. Pure
+transform: no database, no crontab. HTML is one self-contained page (no script,
+no external asset); SVG can be embedded with an image link in Markdown.
+
+Schedule records with a day-of-month or month rule cannot be placed on a weekly
+grid: they are named in a WARN, not drawn, and the exit code is 3.
+
+Examples:
+    ${SCRIPT_NAME} merge --in /tmp/fragments --out /tmp/merged.json
+    ${SCRIPT_NAME} render --in /tmp/merged.json --format svg --out week.svg
+    ${SCRIPT_NAME} render --in /tmp/merged.json --format html --window weekend --out we.html
+
+Exit: 0 drawn, 1 usage or config, 2 no database in the input or no output
+written, 3 drawn, but records were left out.
 EOF
             ;;
         show)
@@ -2029,13 +2054,304 @@ cmd_show() {
 }
 
 # ------------------------------------------------------------------------------
-# Function: cmd_render / cmd_gaps
-# Purpose.: Subcommand handlers that are not built yet
+# Function: br_render_svg
+# Purpose.: Draw the weekly backup grid as SVG
+# Args....: $1 - Window: week | weekend | day
+#           stdin - merged or fragment JSON in the layout this tool writes
+# Returns.: Exit code of awk
+# Output..: SVG to stdout, then the trailer lines "BR_DBS <n>", "BR_SKIP_DATE <n>"
+#           (schedule records with a day-of-month or month rule - not placeable
+#           on a weekly grid) and "BR_SKIP_TYPE <n>" (records of another type)
+# Notes...: Time axis in hours from Monday 00:00 (0..168). week = all of it,
+#           weekend = Fri 18:00 - Mon 00:00, day = one 24 h axis on which the
+#           schedule of every weekday is drawn on top of each other. Bars start
+#           at the scheduled time and are as long as the median runtime of the
+#           COMPLETED jobs of that class; arc is a diamond. DB INCR jobs that
+#           stayed incr_unknown are drawn grey at their real start (an extra
+#           row), so they are not hidden. A bar crossing the window edge is
+#           clipped, one crossing Sunday night continues on Monday.
+# ------------------------------------------------------------------------------
+br_render_svg() {
+    awk -v win="$1" '
+        function val(key,   r, p) {
+            p = index($0, "\"" key "\": ")
+            if (p == 0) return ""
+            r = substr($0, p + length(key) + 4)
+            if (substr(r, 1, 1) == "\"") { r = substr(r, 2); sub("\".*$", "", r) }
+            else sub("[,} ].*$", "", r)
+            return r
+        }
+        function xml(s,   i, c, o) {
+            o = ""
+            for (i = 1; i <= length(s); i++) {
+                c = substr(s, i, 1)
+                if (c == "&") o = o "&amp;"
+                else if (c == "<") o = o "&lt;"
+                else if (c == ">") o = o "&gt;"
+                else if (c == "\"") o = o "&quot;"
+                else o = o c
+            }
+            return o
+        }
+        function hms(s,   h, m) {
+            h = int(s / 3600); m = int((s % 3600) / 60)
+            return sprintf("%d:%02d:%02d", h, m, s % 60)
+        }
+        # weekday, Monday = 0, of a civil date (days since 1970-01-01 was a Thursday)
+        function wday(y, m, d,   era, yoe, doy, doe, n) {
+            if (m <= 2) y--
+            era = int(y / 400); yoe = y - era * 400
+            doy = int((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1
+            doe = yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy
+            n = era * 146097 + doe - 719468
+            return ((n + 3) % 7 + 7) % 7
+        }
+        function median(cls,   n, j, k, t) {
+            n = cnt[cls]
+            if (n == 0) return -1
+            for (j = 1; j <= n; j++) v[j] = el[cls, j]
+            for (j = 2; j <= n; j++) { t = v[j]; for (k = j - 1; k >= 1 && v[k] > t; k--) v[k + 1] = v[k]; v[k + 1] = t }
+            return (n % 2) ? v[(n + 1) / 2] : int((v[n / 2] + v[n / 2 + 1]) / 2)
+        }
+        function clock(t,   m) {
+            m = int(t * 60 + 0.5)
+            return sprintf("%02d:%02d", int(m / 60) % 24, m % 60)
+        }
+        function when(t) { return (win == "day" ? "" : dn[int(t / 24) % 7 + 1] " ") clock(t % 24) }
+        # draw one occurrence: class, start (h), length (h), row y, title
+        function draw(cls, t, len, y, title, nodata,   k, a, b, a2, b2, w, x, cy, key) {
+            key = db "|" cls "|" int(t * 60 + 0.5)
+            if (key in drawn) return
+            drawn[key] = 1
+            for (k = -1; k <= 1; k++) {
+                a = t + k * period; b = a + len
+                if (a >= w1 || b < w0 || (len == 0 && a < w0)) continue
+                if (cls == "arc") {
+                    if (a < w0) continue
+                    x = x0 + (a - w0) * pxh; cy = y + rh / 2
+                    printf "<polygon class=\"marker arc\" data-class=\"arc\" points=\"%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f\"><title>%s</title></polygon>\n", \
+                        x, cy - 6, x + 6, cy, x, cy + 6, x - 6, cy, xml(title)
+                    nbars++
+                    continue
+                }
+                a2 = (a < w0 ? w0 : a); b2 = (b > w1 ? w1 : b)
+                w = (b2 - a2) * pxh; if (w < 2) w = 2
+                printf "<rect class=\"bar %s%s\" data-class=\"%s\" x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%d\"><title>%s</title></rect>\n", \
+                    cls, (nodata ? " nodata" : ""), cls, x0 + (a2 - w0) * pxh, y + 3, w, rh - 6, xml(title)
+                nbars++
+            }
+        }
+        function flush(   i, c) {
+            if (sid != "") {
+                nd++
+                d_host[nd] = host; d_sid[nd] = sid
+                d_ns[nd] = ns; d_nj[nd] = nj
+                for (i = 1; i <= ns; i++) {
+                    s_type[nd, i] = st[i]; s_svc[nd, i] = ssv[i]; s_min[nd, i] = sm[i]; s_hour[nd, i] = sh[i]
+                    s_dom[nd, i] = sdom[i]; s_mon[nd, i] = smon[i]; s_dow[nd, i] = sdow[i]
+                }
+                for (c in cnt) { d_cnt[nd, c] = cnt[c]; for (i = 1; i <= cnt[c]; i++) d_el[nd, c, i] = el[c, i] }
+                for (i = 1; i <= nj; i++) { j_start[nd, i] = js[i]; j_len[nd, i] = jl[i] }
+            }
+            sid = ""; host = ""; ns = 0; nj = 0
+            delete cnt; delete el
+        }
+        BEGIN { dn[1]="Mon"; dn[2]="Tue"; dn[3]="Wed"; dn[4]="Thu"; dn[5]="Fri"; dn[6]="Sat"; dn[7]="Sun" }
+        /"generated_at": "/ { flush() }
+        /"host": "/ { host = val("host") }
+        /"sid": "/ { sid = val("sid") }
+        /\{ "type": "/ {
+            ns++; st[ns] = val("type"); ssv[ns] = val("service"); sm[ns] = val("minute"); sh[ns] = val("hour")
+            sdom[ns] = val("dom"); smon[ns] = val("month"); sdow[ns] = val("dow")
+        }
+        /\{ "class": "/ {
+            c = val("class")
+            if (c == "incr_unknown") {
+                nj++; js[nj] = val("start"); jl[nj] = (val("elapsed_s") ~ /^[0-9]+$/ ? val("elapsed_s") + 0 : 0)
+            } else if (val("status") == "COMPLETED" && val("elapsed_s") ~ /^[0-9]+$/) {
+                cnt[c]++; el[c, cnt[c]] = val("elapsed_s") + 0
+            }
+        }
+        END {
+            flush()
+            if (win == "week") { w0 = 0; w1 = 168; period = 168 }
+            else if (win == "weekend") { w0 = 114; w1 = 168; period = 168 }
+            else { w0 = 0; w1 = 24; period = 24 }
+            lblw = 270; x0 = lblw; rh = 22; top = 44
+            pxh = (win == "week" ? 7 : (win == "weekend" ? 20 : 48))
+            gw = (w1 - w0) * pxh
+            split("inc0 inc1 arc", cl, " ")
+            rows = 0
+            for (db = 1; db <= nd; db++) {
+                rowof[db] = rows; rpd[db] = 3 + (d_nj[db] > 0 ? 1 : 0); rows += rpd[db]
+            }
+            height = top + rows * rh + 36
+            width = x0 + gw + 10
+            printf "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"backup-report\" data-window=\"%s\" width=\"%d\" height=\"%d\" viewBox=\"0 0 %d %d\" font-family=\"sans-serif\" font-size=\"11\">\n", win, width, height, width, height
+            print "<style>.bar.inc0{fill:#c0392b}.bar.inc1{fill:#2874a6}.bar.incr_unknown{fill:#999}.bar.nodata{fill-opacity:.45}.marker.arc,.legend-arc{fill:#27ae60}.h{stroke:#e5e5e5}.h6{stroke:#bbb}.dd{stroke:#555}.wk{fill:#f3efe6}.hdr{fill:#333}</style>"
+            printf "<rect class=\"background\" width=\"%d\" height=\"%d\" fill=\"#fff\"/>\n", width, height
+            # weekend tint, day names
+            if (win != "day") {
+                for (k = 0; k < 7; k++) {
+                    a = k * 24; b = a + 24
+                    if (b <= w0 || a >= w1) continue
+                    a2 = (a < w0 ? w0 : a); b2 = (b > w1 ? w1 : b)
+                    if (k >= 5) printf "<rect class=\"wk\" x=\"%.1f\" y=\"%d\" width=\"%.1f\" height=\"%d\"/>\n", x0 + (a2 - w0) * pxh, top, (b2 - a2) * pxh, rows * rh
+                    printf "<text class=\"axis-day hdr\" x=\"%.1f\" y=\"15\" font-weight=\"bold\">%s</text>\n", x0 + (a2 - w0) * pxh + 4, dn[k + 1]
+                }
+            } else {
+                printf "<text class=\"axis-day hdr\" x=\"%d\" y=\"15\" font-weight=\"bold\">All weekdays on one day</text>\n", x0 + 4
+            }
+            # gridlines: every hour, bold every 6 h, day boundaries
+            for (h = w0; h <= w1; h++) {
+                x = x0 + (h - w0) * pxh
+                if (h % 24 == 0) gc = "dd"; else if (h % 6 == 0) gc = "h6"; else gc = "h"
+                printf "<line class=\"%s\" x1=\"%.1f\" y1=\"%d\" x2=\"%.1f\" y2=\"%d\"/>\n", gc, x, (gc == "dd" ? 0 : 22), x, top + rows * rh
+                if (h % 6 == 0 && h < w1) printf "<text class=\"axis-hour hdr\" x=\"%.1f\" y=\"38\">%02d</text>\n", x + 2, h % 24
+            }
+            for (db = 1; db <= nd; db++) {
+                y0 = top + rowof[db] * rh
+                printf "<line class=\"dd\" x1=\"0\" y1=\"%d\" x2=\"%.1f\" y2=\"%d\"/>\n", y0, x0 + gw, y0
+                printf "<text class=\"lbl-server\" x=\"4\" y=\"%d\" font-weight=\"bold\">%s</text>\n", y0 + 15, xml(d_host[db])
+                printf "<text class=\"lbl-database\" x=\"100\" y=\"%d\" font-weight=\"bold\">%s</text>\n", y0 + 15, xml(d_sid[db])
+                for (r = 1; r <= rpd[db]; r++) {
+                    cls = (r <= 3 ? cl[r] : "incr_unknown")
+                    printf "<text class=\"lbl-job\" x=\"200\" y=\"%d\">%s</text>\n", y0 + (r - 1) * rh + 15, cls
+                }
+                for (c = 1; c <= 3; c++) {
+                    cname = cl[c]; med = -1
+                    n = d_cnt[db, cname]
+                    for (j = 1; j <= n; j++) el[cname, j] = d_el[db, cname, j]
+                    cnt[cname] = n; med = median(cname)
+                    delete el
+                    y = y0 + (c - 1) * rh
+                    for (i = 1; i <= d_ns[db]; i++) {
+                        if (s_type[db, i] != cname) {
+                            if (s_type[db, i] != "inc0" && s_type[db, i] != "inc1" && s_type[db, i] != "arc" && c == 1) skip_type++
+                            continue
+                        }
+                        dom = s_dom[db, i]; mon = s_mon[db, i]
+                        if (dom != "*" || mon != "*") { skip_date++; continue }
+                        len = (cname == "arc" ? 0 : (med < 0 ? 0 : med / 3600))
+                        sfx = (cname == "arc" ? "" : (med >= 0 ? ", median " hms(med) : ", no COMPLETED job in the window"))
+                        ttl = cname " " s_svc[db, i] " " ; tt = s_hour[db, i] + s_min[db, i] / 60
+                        if (win == "day") {
+                            draw(cname, tt, len, y, ttl clock(tt) sfx, (med < 0 && cname != "arc"))
+                        } else {
+                            nday = split(s_dow[db, i], dw, ",")
+                            for (q = 1; q <= nday; q++) {
+                                if (dw[q] == "*") { for (k = 0; k < 7; k++) draw(cname, k * 24 + tt, len, y, ttl dn[k + 1] " " clock(tt) sfx, (med < 0 && cname != "arc")); continue }
+                                if (dw[q] !~ /^[0-7]$/) { skip_date++; continue }
+                                k = (dw[q] + 6) % 7
+                                draw(cname, k * 24 + tt, len, y, ttl dn[k + 1] " " clock(tt) sfx, (med < 0 && cname != "arc"))
+                            }
+                        }
+                    }
+                }
+                for (i = 1; i <= d_nj[db]; i++) {
+                    s = j_start[db, i]
+                    if (s !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]/) continue
+                    tt = substr(s, 12, 2) + substr(s, 15, 2) / 60
+                    k = wday(substr(s, 1, 4) + 0, substr(s, 6, 2) + 0, substr(s, 9, 2) + 0)
+                    draw("incr_unknown", (win == "day" ? tt : k * 24 + tt), j_len[db, i] / 3600, y0 + 3 * rh, \
+                        "incr_unknown " s ", " hms(j_len[db, i]), 0)
+                }
+            }
+            ly = top + rows * rh + 22
+            printf "<rect class=\"legend-inc0 bar inc0\" x=\"4\" y=\"%d\" width=\"18\" height=\"10\"/><text class=\"hdr\" x=\"26\" y=\"%d\">inc0</text>\n", ly - 9, ly
+            printf "<rect class=\"legend-inc1 bar inc1\" x=\"70\" y=\"%d\" width=\"18\" height=\"10\"/><text class=\"hdr\" x=\"92\" y=\"%d\">inc1</text>\n", ly - 9, ly
+            printf "<polygon class=\"legend-arc\" points=\"145,%d 151,%d 145,%d 139,%d\"/><text class=\"hdr\" x=\"156\" y=\"%d\">arc</text>\n", ly - 9, ly - 4, ly + 1, ly - 4, ly
+            printf "<rect class=\"legend-unknown bar incr_unknown\" x=\"200\" y=\"%d\" width=\"18\" height=\"10\"/><text class=\"hdr\" x=\"222\" y=\"%d\">incr_unknown (class not decided)</text>\n", ly - 9, ly
+            print "</svg>"
+            printf "BR_DBS %d\nBR_SKIP_DATE %d\nBR_SKIP_TYPE %d\n", nd, skip_date + 0, skip_type + 0
+        }
+    '
+}
+
+# ------------------------------------------------------------------------------
+# Function: br_render_html
+# Purpose.: Wrap an SVG grid into one self-contained HTML page
+# Args....: $1 - SVG text
+#           $2 - Window
+# Returns.: 0
+# Output..: Sets BR_RET to the page. No external asset, no script, no storage.
+# ------------------------------------------------------------------------------
+br_render_html() {
+    local svg="$1" window="$2"
+    BR_RET="<!DOCTYPE html>"$'\n'
+    BR_RET+="<html lang=\"en\">"$'\n'"<head>"$'\n'"<meta charset=\"utf-8\">"$'\n'
+    BR_RET+="<title>OraDBA backup report - ${window}</title>"$'\n'
+    BR_RET+="<style>body{font-family:sans-serif;margin:1em}.scroll{overflow-x:auto}"
+    BR_RET+=".legend span{display:inline-block;margin-right:1.5em}"
+    BR_RET+=".sw{display:inline-block;width:1.2em;height:.8em;margin-right:.3em}</style>"$'\n'
+    BR_RET+="</head>"$'\n'"<body>"$'\n'
+    BR_RET+="<h1>Backup schedule and runtime</h1>"$'\n'
+    BR_RET+="<p>Window: ${window}. Bars start at the scheduled time and are as long as the median runtime of the"
+    BR_RET+=" completed jobs of that class; diamonds are archivelog backups.</p>"$'\n'
+    BR_RET+="<p class=\"legend\"><span><i class=\"sw\" style=\"background:#c0392b\"></i>inc0</span>"
+    BR_RET+="<span><i class=\"sw\" style=\"background:#2874a6\"></i>inc1</span>"
+    BR_RET+="<span><i class=\"sw\" style=\"background:#27ae60\"></i>arc</span>"
+    BR_RET+="<span><i class=\"sw\" style=\"background:#999\"></i>incr_unknown</span></p>"$'\n'
+    BR_RET+="<div class=\"scroll\">"$'\n'"${svg}"$'\n'"</div>"$'\n'
+    BR_RET+="</body>"$'\n'"</html>"
+    return 0
+}
+
+# ------------------------------------------------------------------------------
+# Function: cmd_render
+# Purpose.: render subcommand - weekly grid from merged JSON
+# Args....: None (OPT_IN, OPT_FORMAT svg|html, OPT_OUT, ORADBA_BR_RENDER_WINDOW)
+# Returns.: RC_OK, RC_PARTIAL when schedule records could not be placed (each
+#           class of them is named in a WARN), RC_FAILED when the input holds
+#           no database or the output cannot be written
+# Output..: SVG or HTML to stdout or --out FILE (an existing file needs --yes)
+# Notes...: Pure transform of the input file - no database, no crontab. A
+#           single fragment is accepted as well as a merged file.
+# ------------------------------------------------------------------------------
+cmd_render() {
+    local input text line svg="" dbs=0 skip_date=0 skip_type=0 rc="${RC_OK}"
+    input="$(cat "${OPT_IN}")"
+    text="$(br_render_svg "${ORADBA_BR_RENDER_WINDOW}" <<< "${input}")" || {
+        oradba_log ERROR "render: awk failed"
+        return "${RC_FAILED}"
+    }
+    while IFS= read -r line; do
+        case "${line}" in
+            "BR_DBS "*) dbs="${line#BR_DBS }" ;;
+            "BR_SKIP_DATE "*) skip_date="${line#BR_SKIP_DATE }" ;;
+            "BR_SKIP_TYPE "*) skip_type="${line#BR_SKIP_TYPE }" ;;
+            *) svg+="${svg:+$'\n'}${line}" ;;
+        esac
+    done <<< "${text}"
+    if ((dbs == 0)); then
+        oradba_log ERROR "render: no database in ${OPT_IN} - is it a merged file or fragment of this tool?"
+        return "${RC_FAILED}"
+    fi
+    if ((skip_date > 0)); then
+        oradba_log WARN "render: ${skip_date} schedule record(s) with a day-of-month or month rule or a day-of-week value" \
+            "a weekly grid cannot place - not drawn"
+        rc="${RC_PARTIAL}"
+    fi
+    if ((skip_type > 0)); then
+        oradba_log WARN "render: ${skip_type} schedule record(s) of a type other than inc0, inc1 or arc - not drawn"
+        rc="${RC_PARTIAL}"
+    fi
+    if [[ "${OPT_FORMAT}" == "html" ]]; then
+        br_render_html "${svg}" "${ORADBA_BR_RENDER_WINDOW}"
+        svg="${BR_RET}"
+    fi
+    br_write_output "${OPT_OUT}" "${svg}" || return "${RC_FAILED}"
+    oradba_log INFO "render: ${dbs} database(s), window ${ORADBA_BR_RENDER_WINDOW}, ${OPT_FORMAT}${OPT_OUT:+ -> ${OPT_OUT}}"
+    return "${rc}"
+}
+
+# ------------------------------------------------------------------------------
+# Function: cmd_gaps
+# Purpose.: Subcommand handler that is not built yet
 # Args....: None (options are parsed into OPT_* and ORADBA_BR_*)
 # Returns.: RC_FAILED (br_not_implemented)
 # Output..: Error to log
 # ------------------------------------------------------------------------------
-cmd_render() { br_not_implemented; }
 cmd_gaps() { br_not_implemented; }
 
 # ------------------------------------------------------------------------------

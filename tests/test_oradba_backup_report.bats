@@ -73,9 +73,10 @@ br() {
 @test "conventions: no bare echo or printf outside the bootstrap and --version" {
     # usage() writes heredocs; echo only before oradba_common.sh is loaded.
     # The awk programs (printf is awk there) are cut out: br_archivelog_json
-    # and br_show_text
+    # br_show_text and br_render_svg
     local shell_only="${TMP}/shell_only.sh"
-    sed -e "/awk -F '|' '\$/,/^        }')\"\$/d" -e "/awk -v want=\"\$1\" '\$/,/^    '\$/d" "${SCRIPT}" \
+    sed -e "/awk -F '|' '\$/,/^        }')\"\$/d" -e "/awk -v want=\"\$1\" '\$/,/^    '\$/d" \
+        -e "/awk -v win=\"\$1\" '\$/,/^    '\$/d" "${SCRIPT}" \
         > "${shell_only}"
     run grep -c -e "printf \"{" -e 'printf "%s on %s' "${shell_only}"
     [ "$output" -eq 0 ]
@@ -153,11 +154,6 @@ br() {
 }
 
 @test "subcommands not built yet fail with exit 2 and say so" {
-    touch "${TMP}/merged.json"
-    mkdir -p "${TMP}/frag"
-    br render --in "${TMP}/merged.json" --format svg
-    [ "$status" -eq 2 ]
-    [[ "$output" == *"render is not implemented yet (phase 6"*"nothing was done"* ]]
     br gaps
     [ "$status" -eq 2 ]
     [[ "$output" == *"gaps is not implemented yet (phase 7"* ]]
@@ -947,3 +943,118 @@ merge_world() {
     [[ "$output" == *"No fragment in ${TMP}/empty - run collect first or pass --in FILE"* ]]
 }
 
+
+# --- render (phase 6) ---------------------------------------------------------
+
+# Hand-made merged file: two hosts, a dom rule (not placeable), an incr_unknown
+# job and a SID with characters that need XML escaping
+render_in() { echo "${PROJECT_ROOT}/tests/fixtures/backup_report/merged.json"; }
+
+@test "render svg: rows, bars, markers and the week axis" {
+    br render --in "$(render_in)" --format svg
+    [ "$status" -eq 3 ]
+    [[ "$output" == *"<svg xmlns="*'data-window="week"'* ]]
+    # one inc0 bar per scheduled weekday of DB01 (Fri) and DB<2> (Sat); inc1 on five days
+    [ "$(grep -c 'class="bar inc0' <<< "$output")" -eq 2 ]
+    [ "$(grep -c 'class="bar inc1' <<< "$output")" -eq 5 ]
+    [ "$(grep -c 'class="marker arc"' <<< "$output")" -eq 7 ]
+    [[ "$output" == *"inc0 abc_bck_inc0 Fri 21:30, median 2:00:00"* ]]
+    [[ "$output" == *"inc1 abc_bck_inc1c Thu 22:30, median 1:00:00"* ]]
+    # Fri 21:30 = 117.5 h from Monday, 7 px per hour, 270 px labels
+    [[ "$output" == *'class="bar inc0" data-class="inc0" x="1092.5" y="47.0" width="14.0"'* ]]
+    # no COMPLETED inc0 job for DB<2>: thin bar, marked
+    [[ "$output" == *'class="bar inc0 nodata"'* ]]
+    # every weekday name once in the axis
+    for d in Mon Tue Wed Thu Fri Sat Sun; do
+        [[ "$output" == *">${d}</text>"* ]]
+    done
+    # labels: server, database (escaped), job row incl. the incr_unknown extra row
+    [[ "$output" == *'class="lbl-server"'*">host02</text>"* ]]
+    [[ "$output" == *">DB&lt;2&gt;&amp;Co</text>"* ]]
+    [[ "$output" == *'class="lbl-job"'*">incr_unknown</text>"* ]]
+}
+
+@test "render svg: incr_unknown job is drawn grey at its real start" {
+    br render --in "$(render_in)" --format svg
+    # Wed 2026-12-09 03:00 = 2*24+3 h = 51 h -> x = 270 + 51*7 = 627, 30 min = 3.5 px
+    [[ "$output" == *'class="bar incr_unknown" data-class="incr_unknown" x="627.0"'*'width="3.5"'* ]]
+    [[ "$output" == *"incr_unknown 2026-12-09T03:00:00, 0:30:00"* ]]
+}
+
+@test "render svg: window selection changes the axis and the drawn bars" {
+    br render --in "$(render_in)" --format svg --window weekend
+    [[ "$output" == *'data-window="weekend"'* ]]
+    # weekend: Fri 18:00 - Mon 00:00 -> Fri, Sat, Sun; no Monday label
+    [[ "$output" == *">Fri</text>"* && "$output" == *">Sun</text>"* && "$output" != *">Mon</text>"* ]]
+    # inc1 only on Sat; 54 h * 20 px + 270 + 10 = 1360 wide
+    [ "$(grep -c 'class="bar inc1' <<< "$output")" -eq 1 ]
+    [[ "$output" == *'width="1360"'* ]]
+    br render --in "$(render_in)" --format svg --window day
+    [[ "$output" == *'data-window="day"'* ]]
+    # day: schedules of all weekdays on one axis, same time drawn once
+    [ "$(grep -c 'class="bar inc1' <<< "$output")" -eq 1 ]
+    [ "$(grep -c 'class="marker arc"' <<< "$output")" -eq 1 ]
+    [[ "$output" == *'width="1432"'* ]]
+}
+
+@test "render: the window comes from the config cascade when --window is absent" {
+    EXTRA_ENV=(ORADBA_BR_RENDER_WINDOW=day)
+    br render --in "$(render_in)" --format svg
+    [[ "$output" == *'data-window="day"'* ]]
+    br render --in "$(render_in)" --format svg --window week
+    [[ "$output" == *'data-window="week"'* ]]
+}
+
+@test "render: a record a weekly grid cannot place is named, exit 3, never drawn" {
+    br render --in "$(render_in)" --format svg
+    [ "$status" -eq 3 ]
+    [[ "$output" == *"render: 1 schedule record(s) with a day-of-month or month rule"*"not drawn"* ]]
+    # the dom 1 inc0 record would be a third inc0 bar if it were drawn
+    [ "$(grep -c 'class="bar inc0' <<< "$output")" -eq 2 ]
+}
+
+@test "render html: self-contained page around the same SVG" {
+    br render --in "$(render_in)" --format html --window weekend
+    [[ "$output" == *"<!DOCTYPE html>"* ]]
+    [[ "$output" == *"<title>OraDBA backup report - weekend</title>"* ]]
+    [[ "$output" == *'<div class="scroll">'*"<svg xmlns="*"</svg>"*"</html>"* ]]
+    # no external asset, no script, no storage
+    [[ "$output" != *"<script"* && "$output" != *"http://www.w3.org/1999/xlink"* ]]
+    [[ "$output" != *'src="'* && "$output" != *"localStorage"* && "$output" != *"<link"* ]]
+}
+
+@test "render: --out writes a file, an existing one needs --yes, stdout stays clean" {
+    br render --in "$(render_in)" --format svg --out "${TMP}/g.svg"
+    [ "$status" -eq 3 ]
+    [ -s "${TMP}/g.svg" ]
+    [[ "$(head -c 4 "${TMP}/g.svg")" == "<svg" ]]
+    br render --in "$(render_in)" --format svg --out "${TMP}/g.svg"
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"exists - use --yes to replace it"* ]]
+    br render --in "$(render_in)" --format svg --out "${TMP}/g.svg" --yes
+    [ "$status" -eq 3 ]
+}
+
+@test "render svg: well-formed XML" {
+    command -v xmllint > /dev/null || skip "xmllint not installed"
+    br render --in "$(render_in)" --format svg --out "${TMP}/g.svg"
+    run xmllint --noout "${TMP}/g.svg"
+    [ "$status" -eq 0 ]
+}
+
+@test "render: input without a database is exit 2 with the reason" {
+    echo '{"not": "a report"}' > "${TMP}/x.json"
+    br render --in "${TMP}/x.json" --format svg
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"render: no database in ${TMP}/x.json"* ]]
+}
+
+@test "render: collect, merge and render chain on real fragments" {
+    merge_world
+    br merge --in "${OUT}" --out "${TMP}/merged.json"
+    br render --in "${TMP}/merged.json" --format svg
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'class="lbl-database"'*">FREE</text>"* ]]
+    [[ "$output" == *">CDB19</text>"* ]]
+    [[ "$output" == *"inc0 abc_bck_inc0 Fri 21:30, median 1:37:54"* ]]
+}
