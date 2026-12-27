@@ -37,8 +37,9 @@ Ziel: privilege escalation, Datenzugriff oder Sabotage des DBCA-Prozesses.
 
 ## Bekannte Altlasten
 
-- Verweis auf Register: RA-oradba-003 (direkte Plugin-Source-Sites), RA-oradba-011
-  (gnu-only Tools), RA-oradba-018 (eval in oraenv), RA-oradba-019 (Wallet Base64)
+- Verweis auf Register: RA-oradba-004 (direkte Plugin-Source-Sites), RA-oradba-006 (Installer ohne
+  Checksum), RA-oradba-007 (kein bash-Version-Guard), RA-oradba-008 (parallele Env-Build-Pfade),
+  RA-oradba-010 (gitleaks-Oracle-Profil: akzeptierte Beispielwerte in Doku)
 
 ## Verifikation
 
