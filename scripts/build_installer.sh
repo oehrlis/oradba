@@ -220,6 +220,15 @@ echo "Generating installation metadata template..."
     echo "install_prefix="
 } > "$TEMP_TAR_DIR/.install_info"
 
+# sha256sum is GNU coreutils; macOS ships shasum only
+sha256_file() {
+    if command -v sha256sum > /dev/null 2>&1; then
+        sha256sum "$@"
+    else
+        shasum -a 256 "$@"
+    fi
+}
+
 echo "Generating checksums..."
 # Generate checksum file with SHA256 for all installed files
 {
@@ -239,11 +248,11 @@ echo "Generating checksums..."
                 continue
                 ;;
         esac
-        sha256sum "$file"
+        sha256_file "$file"
     done
 
     # Also checksum the VERSION and .install_info files
-    sha256sum VERSION .install_info
+    sha256_file VERSION .install_info
 
     cd - > /dev/null || exit 1
 } > "$TEMP_TAR_DIR/.oradba.checksum"
