@@ -740,7 +740,11 @@ update_extension() {
 
             # Calculate current checksum
             local current_checksum
-            read -r current_checksum _ < <(sha256sum "${filename}" 2> /dev/null)
+            if command -v sha256sum > /dev/null 2>&1; then
+                read -r current_checksum _ < <(sha256sum "${filename}" 2> /dev/null)
+            else
+                read -r current_checksum _ < <(shasum -a 256 "${filename}" 2> /dev/null)
+            fi
 
             # If modified, create .save file
             if [[ "${current_checksum}" != "${checksum}" ]]; then

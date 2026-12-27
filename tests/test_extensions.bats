@@ -17,6 +17,7 @@
 # shellcheck disable=SC1091,SC2030,SC2031,SC2314,SC2315
 
 load helpers/function_body
+load helpers/sha256
 
 setup() {
     # Load test helpers
@@ -1990,7 +1991,7 @@ EOF
     
     # Create checksum file
     local checksum
-    checksum=$(sha256sum "${ext_path}/etc/config.conf" | awk '{print $1}')
+    checksum=$(sha256_cmd "${ext_path}/etc/config.conf" | awk '{print $1}')
     echo "${checksum} etc/config.conf" > "${ext_path}/.extension.checksum"
     
     # Modify the config file

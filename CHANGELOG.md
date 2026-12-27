@@ -46,7 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `make lint-markdown` failed open: without `markdownlint` it printed a warning and exited 0, so `make lint` was
   green with nothing checked. A missing linter is now an error (exit 1), like a missing `shellcheck`.
 - `scripts/build_installer.sh` called `sha256sum` unguarded for the payload checksum file and exited 127 on macOS
-  without GNU coreutils (11 build tests red). It now falls back to `shasum -a 256`, as the artifact checksums already did.
+  without GNU coreutils (11 build tests red). It now falls back to `shasum -a 256`, as the artifact checksums
+  already did. The same class in `tests/test_oradba_version.bats` and `tests/test_extensions.bats` (9 tests red on
+  macOS in `make test-clean`) is fixed with a shared `tests/helpers/sha256.bash` helper. `oradba_extension.sh`
+  `update_extension` had the same unguarded call (modified config files were not preserved without `sha256sum`); it
+  now falls back to `shasum -a 256`.
 - `src/etc/oradba_core.conf` no longer exports `DEBUG=0` (#254). Other tools treat the mere presence of `DEBUG` as
   "on": the SQLcl `sql` launcher printed `DEBUG: line ...` lines and the full `PATH` in every OraDBA shell. `DEBUG`
   stays unset unless the user sets it; `ORADBA_LOG_LEVEL=DEBUG` remains OraDBA's own switch and an explicit

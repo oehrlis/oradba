@@ -16,6 +16,8 @@
 # ------------------------------------------------------------------------------
 
 # Setup test environment
+load helpers/sha256
+
 setup() {
     # Find project root
     if [[ -f "VERSION" ]]; then
@@ -109,8 +111,8 @@ teardown() {
     # Generate checksum
     cd "$TEST_INSTALL_DIR" || return 1
     echo "# Test checksums" > .oradba.checksum
-    sha256sum VERSION >> .oradba.checksum
-    sha256sum bin/test.sh >> .oradba.checksum
+    sha256_cmd VERSION >> .oradba.checksum
+    sha256_cmd bin/test.sh >> .oradba.checksum
     cd - > /dev/null || return 1
     
     run "$ORADBA_VERSION" --verify
@@ -126,7 +128,7 @@ teardown() {
     
     # Generate checksum
     cd "$TEST_INSTALL_DIR" || return 1
-    sha256sum bin/test.sh > .oradba.checksum
+    sha256_cmd bin/test.sh > .oradba.checksum
     
     # Modify file after checksum generation
     echo "modified content" > bin/test.sh
@@ -146,7 +148,7 @@ teardown() {
     
     # Generate checksums
     cd "$TEST_INSTALL_DIR" || return 1
-    sha256sum bin/test.sh etc/config.conf > .oradba.checksum
+    sha256_cmd bin/test.sh etc/config.conf > .oradba.checksum
     
     # Modify one file
     echo "modified" > bin/test.sh
@@ -209,7 +211,7 @@ make_tool_path() {
     
     # Generate checksums
     cd "$TEST_INSTALL_DIR" || return 1
-    sha256sum bin/test.sh > .oradba.checksum
+    sha256_cmd bin/test.sh > .oradba.checksum
     # Add a properly formatted checksum for a file that doesn't exist
     echo "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  bin/missing.sh" >> .oradba.checksum
     cd - > /dev/null || return 1
@@ -231,7 +233,7 @@ make_tool_path() {
 
     # Generate checksums then modify runtime-managed files
     cd "$TEST_INSTALL_DIR" || return 1
-    sha256sum VERSION templates/oradba_extension/.version templates/oradba_extension/extension-template.tar.gz > .oradba.checksum
+    sha256_cmd VERSION templates/oradba_extension/.version templates/oradba_extension/extension-template.tar.gz > .oradba.checksum
     echo "v0.4.1" > templates/oradba_extension/.version
     echo "new template content" > templates/oradba_extension/extension-template.tar.gz
     cd - > /dev/null || return 1
@@ -252,7 +254,7 @@ make_tool_path() {
     echo "template runtime content" > "$TEST_INSTALL_DIR/templates/oradba_extension/extension-template.tar.gz"
 
     cd "$TEST_INSTALL_DIR" || return 1
-    sha256sum VERSION > .oradba.checksum
+    sha256_cmd VERSION > .oradba.checksum
     cd - > /dev/null || return 1
 
     run "$ORADBA_VERSION" --verify
@@ -305,7 +307,7 @@ EOF
     
     # Create checksum
     cd "$TEST_INSTALL_DIR" || return 1
-    sha256sum VERSION bin/test.sh > .oradba.checksum
+    sha256_cmd VERSION bin/test.sh > .oradba.checksum
     cd - > /dev/null || return 1
     
     run "$ORADBA_VERSION" --info
@@ -370,7 +372,7 @@ EOF
     echo "single content" > "$TEST_INSTALL_DIR/bin/only.sh"
 
     cd "$TEST_INSTALL_DIR" || return 1
-    sha256sum bin/only.sh > .oradba.checksum
+    sha256_cmd bin/only.sh > .oradba.checksum
     cd - > /dev/null || return 1
 
     # First (and only) iteration of the verify loop must run and report success
