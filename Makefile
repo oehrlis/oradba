@@ -280,7 +280,8 @@ lint-markdown: ## Lint Markdown files with markdownlint
 		$(MARKDOWNLINT) --config .markdownlint.yaml '**/*.md' --ignore node_modules --ignore dist --ignore build || exit 1; \
 		echo -e "$(COLOR_GREEN)✓ Markdown files passed linting$(COLOR_RESET)"; \
 	else \
-		echo -e "$(COLOR_YELLOW)Warning: markdownlint not found. Install with: npm install -g markdownlint-cli$(COLOR_RESET)"; \
+		echo -e "$(COLOR_RED)Error: markdownlint not found. Install with: npm install -g markdownlint-cli$(COLOR_RESET)"; \
+		exit 1; \
 	fi
 
 .PHONY: format
